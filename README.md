@@ -17,7 +17,7 @@ CI GitHub Actions (prisma generate + typecheck + build).
 
 ## Ports locaux (non standard, règle chantier)
 
-- Next.js : **3600**
+- Next.js : **4000**
 - PostgreSQL : **5434**
 - Aucun autre service en A0.
 
@@ -30,7 +30,7 @@ npm run db:push
 npm run dev
 ```
 
-Ouvrir http://localhost:3600 → redirection vers /login (identifiant/mot de passe admin via `.env`).
+Ouvrir http://localhost:4000 → redirection vers /login (identifiant/mot de passe admin via `.env`).
 
 ## Briques
 
