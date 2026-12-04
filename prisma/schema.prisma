@@ -1,0 +1,29 @@
+// Schéma A0 — socle. Les modèles Affaire / DueDiligence / GamePushLog / CriteriaConfig
+// arrivent avec la brique A1 (cf. spécification v1.1 §8).
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AuditAction {
+  LOGIN
+  SYNC_TAMPON
+  ANALYSE
+  SELECTION
+  ENVOI_JEU
+  ARCHIVAGE
+}
+
+model AuditLog {
+  id        String      @id @default(cuid())
+  action    AuditAction
+  actor     String // "administrateur" ou "agent-bénéficiaires" ou "système"
+  meta      Json?
+  at        DateTime    @default(now())
+
+  @@index([action, at])
+}

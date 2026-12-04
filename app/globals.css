@@ -1,0 +1,212 @@
+:root {
+  --sg: #1a7a4a;
+  --sg-dark: #0f5732;
+  --mint: #7ee2ae;
+  --slate: #111827;
+  --gold: #b8860b;
+  --bg: #eef2f6;
+  --card: #ffffff;
+  --txt: #111827;
+  --soft: #64748b;
+  --line: #e2e8f0;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: "Segoe UI", system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--txt);
+}
+
+a {
+  color: var(--sg);
+}
+
+/* --- Login (BOA-0) --- */
+.login-wrap {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(160deg, var(--sg-dark), var(--slate));
+}
+
+.login-box {
+  background: #fff;
+  border-radius: 18px;
+  padding: 38px 42px;
+  width: 420px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35);
+}
+
+.login-box h1 {
+  font-size: 19px;
+  margin-bottom: 2px;
+}
+
+.login-box p {
+  font-size: 13px;
+  color: var(--soft);
+  margin-bottom: 20px;
+}
+
+.field {
+  margin-bottom: 14px;
+}
+
+.field label {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--soft);
+  margin-bottom: 5px;
+}
+
+.field input {
+  width: 100%;
+  border: 1.5px solid var(--line);
+  border-radius: 9px;
+  padding: 11px 12px;
+  font-size: 14px;
+}
+
+.field input:focus {
+  outline: 2px solid var(--mint);
+}
+
+.btn {
+  display: inline-block;
+  border: 0;
+  border-radius: 9px;
+  padding: 11px 16px;
+  font-weight: 800;
+  font-size: 14px;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.btn.solid {
+  background: var(--sg);
+  color: #fff;
+}
+
+.btn.solid:hover {
+  background: var(--sg-dark);
+}
+
+.btn.solid:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.login-error {
+  background: #fde5e5;
+  color: #a32222;
+  border-radius: 9px;
+  padding: 10px 12px;
+  font-size: 13px;
+  margin-bottom: 14px;
+}
+
+.login-hint {
+  margin-top: 14px;
+  font-size: 11.5px;
+  color: var(--soft);
+}
+
+/* --- Cadre back-office (BOA-1 squelette, écrans PC) --- */
+.bo-frame {
+  max-width: 1180px;
+  margin: 22px auto;
+  padding: 0 18px;
+}
+
+.bo-header {
+  background: var(--slate);
+  color: #fff;
+  border-radius: 14px;
+  padding: 14px 20px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.bo-header .logo {
+  font-weight: 800;
+  letter-spacing: 0.5px;
+}
+
+.bo-header .logo em {
+  color: var(--mint);
+  font-style: normal;
+}
+
+.bo-header .who {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.bo-header form button {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  border: 0;
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-weight: 800;
+  cursor: pointer;
+  margin-left: 10px;
+}
+
+.card {
+  background: var(--card);
+  border-radius: 14px;
+  box-shadow: 0 4px 18px rgba(15, 23, 42, 0.07);
+  padding: 18px 20px;
+  margin-bottom: 18px;
+}
+
+.card h2 {
+  font-size: 15px;
+  margin-bottom: 12px;
+  color: var(--sg-dark);
+}
+
+.card p {
+  font-size: 13.5px;
+  color: var(--soft);
+}
+
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.kpi {
+  background: var(--card);
+  border-radius: 12px;
+  padding: 14px 16px;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
+}
+
+.kpi .lab {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: var(--soft);
+  font-weight: 700;
+}
+
+.kpi .val {
+  font-size: 26px;
+  font-weight: 800;
+  margin-top: 4px;
+}

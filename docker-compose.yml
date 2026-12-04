@@ -1,0 +1,15 @@
+services:
+  db:
+    image: postgres:17
+    container_name: sz-backoffice-db
+    environment:
+      POSTGRES_USER: sylvagreen
+      POSTGRES_PASSWORD: sylvagreen
+      POSTGRES_DB: zoho_backoffice
+    ports:
+      - "5434:5432"
+    volumes:
+      - sz_backoffice_pgdata:/var/lib/postgresql/data
+
+volumes:
+  sz_backoffice_pgdata:
