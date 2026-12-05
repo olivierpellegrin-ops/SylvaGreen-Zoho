@@ -1,0 +1,108 @@
+import { prisma } from "@/lib/db";
+import { euros, months, pct } from "@/lib/format";
+import type { PosteScore } from "@/lib/demo";
+
+// Vue affichable d'une affaire (sérialisable vers les composants).
+export interface AffaireView {
+  id: string;
+  zohoDealId: string;
+  name: string;
+  beneficiary: string;
+  region: string;
+  siren: string;
+  etape: string;
+  majZoho: string | null;
+  etat: string;
+  note: number | null;
+  obsolete: boolean;
+  produit: string;
+  montant: string;
+  duree: string;
+  tri: string;
+  description: string;
+  postes: PosteScore[] | null;
+}
+
+function majLabel(d: Date | null | undefined): string | null {
+  if (!d) return null;
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${p(d.getDate())}/${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+function toView(a: {
+  id: string;
+  zohoDealId: string;
+  name: string;
+  beneficiary: string;
+  region: string | null;
+  siren: string | null;
+  etape: string | null;
+  produit: string | null;
+  amountCents: number | null;
+  durationMonths: number | null;
+  triPct: number | null;
+  description: string | null;
+  status: string;
+  analysisObsolete: boolean;
+  zohoUpdatedAt: Date | null;
+  analyses: { note: number; report: unknown }[];
+}): AffaireView {
+  const last = a.analyses[0];
+  let postes: PosteScore[] | null = null;
+  if (last && typeof last.report === "object" && last.report !== null) {
+    const r = last.report as { postes?: PosteScore[] };
+    if (Array.isArray(r.postes)) postes = r.postes;
+  }
+  return {
+    id: a.id,
+    zohoDealId: a.zohoDealId,
+    name: a.name,
+    beneficiary: a.beneficiary,
+    region: a.region ?? "—",
+    siren: a.siren ?? "—",
+    etape: a.etape ?? "—",
+    majZoho: majLabel(a.zohoUpdatedAt),
+    etat: a.status,
+    note: last ? last.note : null,
+    obsolete: a.analysisObsolete,
+    produit: a.produit ?? "—",
+    montant: euros(a.amountCents),
+    duree: months(a.durationMonths),
+    tri: pct(a.triPct),
+    description: a.description ?? "",
+    postes,
+  };
+}
+
+const INCLUDE = {
+  analyses: { orderBy: { createdAt: "desc" } as const, take: 1 },
+};
+
+export async function listAffaires(): Promise<AffaireView[]> {
+  const rows = await prisma.affaire.findMany({
+    where: { status: { not: "ARCHIVEE" } },
+    orderBy: { createdAt: "asc" },
+    include: INCLUDE,
+  });
+  return rows.map(toView);
+}
+
+export async function affairesSelection(): Promise<AffaireView[]> {
+  const rows = await prisma.affaire.findMany({
+    where: { status: { in: ["SELECTIONNEE", "ENVOYEE"] } },
+    orderBy: { createdAt: "asc" },
+    include: INCLUDE,
+  });
+  return rows.map(toView);
+}
+
+export async function affaireParId(id: string): Promise<AffaireView | null> {
+  const row = await prisma.affaire.findUnique({ where: { id }, include: INCLUDE });
+  return row ? toView(row) : null;
+}
+
+export async function poidsCourants(): Promise<number[]> {
+  const cfg = await prisma.criteriaConfig.findFirst();
+  if (cfg && Array.isArray(cfg.weights)) return cfg.weights as number[];
+  return [4, 3, 2, 2, 2, 2, 2, 3];
+}

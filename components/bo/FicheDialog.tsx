@@ -1,11 +1,11 @@
 "use client";
 
 import { useRef } from "react";
-import type { AffaireDemo } from "@/lib/demo";
+import type { AffaireView } from "@/lib/data";
 
 // BOA-3 : fiche affaire en pop-up EXCLUSIF (fermeture obligatoire pour
 // réaccéder au back-office), dialog natif HTML comme en maquette.
-export default function FicheDialog({ affaire }: { affaire: AffaireDemo }) {
+export default function FicheDialog({ affaire }: { affaire: AffaireView }) {
   const dlg = useRef<HTMLDialogElement>(null);
   return (
     <>
@@ -58,7 +58,7 @@ export default function FicheDialog({ affaire }: { affaire: AffaireDemo }) {
                     <td>Étape Zoho</td>
                     <td>
                       {affaire.etape}{" "}
-                      {affaire.majZoho && (
+                      {affaire.obsolete && (
                         <span className="badge b-upd" style={{ marginLeft: 6 }}>
                           MAJ Zoho {affaire.majZoho}
                         </span>

@@ -1,37 +1,7 @@
-// Données de démonstration brique A1-squelette (Lesbats, BGI, Gonnachon).
-// Les vraies données Zoho arrivent avec les briques A2/A3 : ce module sera
-// remplacé par les requêtes Prisma, les écrans ne changeront pas.
+// Constantes de référence + dataset de démonstration (seed).
+// Écran = lib/data.ts (Prisma) ; ce module ne sert plus directement aux pages.
 
-export type Etat = "NOUVELLE" | "ANALYSEE" | "SELECTIONNEE" | "ENVOYEE" | "ARCHIVEE";
-
-export interface PosteScore {
-  nom: string;
-  score: number;
-  max: number;
-  argument: string;
-}
-
-export interface AffaireDemo {
-  id: string;
-  zohoDealId: string;
-  name: string;
-  beneficiary: string;
-  region: string;
-  siren: string;
-  etape: string;
-  majZoho: string | null;
-  etat: Etat;
-  note: number | null;
-  obsolete: boolean;
-  produit: string;
-  montant: string;
-  duree: string;
-  tri: string;
-  description: string;
-  postes: PosteScore[] | null;
-}
-
-const CRITERES = [
+export const CRITERES = [
   "Solvabilité et santé financière",
   "Éligibilité produit SylvaGreen Capital",
   "Adéquation du montant et du montage",
@@ -42,26 +12,32 @@ const CRITERES = [
   "Facteurs ESG forêt-bois",
 ];
 
-export const POIDS = [4, 3, 2, 2, 2, 2, 2, 3];
+export const POIDS: number[] = [4, 3, 2, 2, 2, 2, 2, 3];
 
-export const affaires: AffaireDemo[] = [
+export interface PosteScore {
+  nom: string;
+  score: number;
+  max: number;
+  argument: string;
+}
+
+// Dataset de seed (brique A1) : Lesbats, BGI, Gonnachon.
+export const SEED_AFFAIRES = [
   {
-    id: "lesbats",
-    zohoDealId: "9680…771",
+    zohoDealId: "96800000000771",
     name: "Scierie Lesbats — écorceur",
     beneficiary: "Lesbats Scieries d'Aquitaine",
     region: "Nouvelle-Aquitaine",
-    siren: "985 620 129",
+    siren: "985620129",
     etape: "Négociation",
-    majZoho: "04/12 17:30",
-    etat: "ANALYSEE",
-    note: 18,
-    obsolete: true,
     produit: "Crédit-bail",
-    montant: "714 000 €",
-    duree: "71 mois",
-    tri: "12 %",
+    amountCents: 71400000,
+    durationMonths: 71,
+    triPct: 12,
     description: "Écorceur neuf pour la ligne de trituration, montage 714 k€ HT.",
+    status: "SELECTIONNEE" as const,
+    analysisObsolete: true,
+    note: 18,
     postes: [
       { nom: "1. Solvabilité", score: 4, max: 4, argument: "Comptes publiés, EBITDA sain, scoring Pappers A." },
       { nom: "2. Éligibilité produit", score: 3, max: 3, argument: "Équipement bois-énergie standard crédit-bail." },
@@ -74,22 +50,20 @@ export const affaires: AffaireDemo[] = [
     ],
   },
   {
-    id: "bgi",
-    zohoDealId: "9680…842",
+    zohoDealId: "96800000000842",
     name: "Granulats BGI — ligne de conditionnement",
     beneficiary: "BGI Granulats",
     region: "Auvergne-Rhône-Alpes",
-    siren: "…",
+    siren: null,
     etape: "Négociation",
-    majZoho: "04/12 09:10",
-    etat: "ANALYSEE",
-    note: 16,
-    obsolete: false,
     produit: "Crédit-bail",
-    montant: "480 000 €",
-    duree: "84 mois",
-    tri: "17 %",
+    amountCents: 48000000,
+    durationMonths: 84,
+    triPct: 17,
     description: "Ligne de conditionnement des granulats, sortie à 84 mois.",
+    status: "SELECTIONNEE" as const,
+    analysisObsolete: false,
+    note: 16,
     postes: [
       { nom: "1. Solvabilité", score: 3, max: 4, argument: "Bilan solide, BFR à surveiller." },
       { nom: "2. Éligibilité produit", score: 3, max: 3, argument: "Équipement standard éligible." },
@@ -102,32 +76,20 @@ export const affaires: AffaireDemo[] = [
     ],
   },
   {
-    id: "gonnachon",
-    zohoDealId: "9680…915",
+    zohoDealId: "96800000000915",
     name: "Scierie Gonnachon — séchoir",
     beneficiary: "Scierie Gonnachon",
     region: "Bourgogne-Franche-Comté",
-    siren: "…",
+    siren: null,
     etape: "Qualification",
-    majZoho: "04/12 11:05",
-    etat: "NOUVELLE",
-    note: null,
-    obsolete: false,
     produit: "Crédit-bail",
-    montant: "—",
-    duree: "—",
-    tri: "—",
+    amountCents: null,
+    durationMonths: null,
+    triPct: null,
     description: "Séchoir de nouvelle génération, dossier en qualification.",
+    status: "NOUVELLE" as const,
+    analysisObsolete: false,
+    note: null,
     postes: null,
   },
 ];
-
-export { CRITERES };
-
-export function parEtat(etats: Etat[]): AffaireDemo[] {
-  return affaires.filter((a) => etats.includes(a.etat));
-}
-
-export function parId(id: string): AffaireDemo | undefined {
-  return affaires.find((a) => a.id === id);
-}

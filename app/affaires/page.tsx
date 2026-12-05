@@ -1,13 +1,14 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import BoHeader from "@/components/bo/BoHeader";
-import { affaires } from "@/lib/demo";
+import { listAffaires } from "@/lib/data";
 
 // BOA-1 : accueil / vue d'ensemble.
 export default async function AffairesPage() {
   const session = await auth();
   if (!session) redirect("/login");
 
+  const affaires = await listAffaires();
   const tampon = affaires.length;
   const notees = affaires.filter((a) => a.note !== null).length;
   const selectionnees = affaires.filter((a) => a.etat === "SELECTIONNEE" || a.etat === "ENVOYEE").length;
@@ -86,10 +87,6 @@ export default async function AffairesPage() {
               <a className="btn ghost" href="/affaires/criteres">
                 Critères de notation
               </a>
-            </div>
-            <div className="demo-note">
-              Données de démonstration (Lesbats, BGI, Gonnachon) — les vraies données Zoho
-              arrivent avec la synchro du tampon (brique A3).
             </div>
           </div>
         </div>

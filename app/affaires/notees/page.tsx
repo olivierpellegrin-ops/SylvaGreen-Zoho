@@ -1,21 +1,21 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import BoHeader from "@/components/bo/BoHeader";
-import { affaires } from "@/lib/demo";
+import { listAffaires } from "@/lib/data";
 
-// BOA-5 : Liste 2 « Affaires notées », tri note décroissante.
+// BOA-5 : « Affaires notées », tri note décroissante.
 export default async function NoteesPage() {
   const session = await auth();
   if (!session) redirect("/login");
 
-  const tri = [...affaires].sort((a, b) => (b.note ?? -1) - (a.note ?? -1));
+  const tri = (await listAffaires()).sort((a, b) => (b.note ?? -1) - (a.note ?? -1));
 
   return (
     <>
       <BoHeader who={session.user?.name ?? "Administrateur"} />
       <div className="bo-frame">
         <h1>
-          Liste 2 — Affaires notées <small>tri par note décroissante</small>
+          Affaires notées <small>tri par note décroissante</small>
         </h1>
         <div className="card">
           <table>

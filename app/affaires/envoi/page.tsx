@@ -1,15 +1,26 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import BoHeader from "@/components/bo/BoHeader";
-import { affaires } from "@/lib/demo";
+import { affairesSelection } from "@/lib/data";
 
 // BOA-7 : « Envoyer au jeu » — contrat GamePushLog, idempotent par zohoDealId.
 export default async function EnvoiPage() {
   const session = await auth();
   if (!session) redirect("/login");
 
-  const selection = affaires.filter((a) => a.etat === "SELECTIONNEE" || a.etat === "ENVOYEE");
+  const selection = await affairesSelection();
   const exemple = selection[0];
+
+  const payload = exemple
+    ? {
+        zohoDealId: exemple.zohoDealId,
+        name: exemple.name,
+        beneficiary: exemple.beneficiary,
+        region: exemple.region,
+        credibilityNote: exemple.note,
+        shortDescription: exemple.description,
+      }
+    : null;
 
   return (
     <>
@@ -49,37 +60,21 @@ export default async function EnvoiPage() {
               ))}
             </tbody>
           </table>
-          <pre
-            style={{
-              background: "var(--slate)",
-              color: "#d1fae5",
-              borderRadius: 10,
-              padding: 14,
-              fontSize: 12,
-              overflow: "auto",
-              margin: "14px 0",
-            }}
-          >
-{exemple
-  ? JSON.stringify(
-      {
-        zohoDealId: exemple.zohoDealId,
-        name: exemple.name,
-        beneficiary: exemple.beneficiary,
-        region: exemple.region,
-        credibilityNote: exemple.note,
-        dealType: "CB",
-        targetAmountCents: 71400000,
-        durationMonths: 71,
-        triPct: 12,
-        shortDescription: "…",
-        longDescription: "…",
-      },
-      null,
-      2
-    )
-  : ""}
-          </pre>
+          {payload && (
+            <pre
+              style={{
+                background: "var(--slate)",
+                color: "#d1fae5",
+                borderRadius: 10,
+                padding: 14,
+                fontSize: 12,
+                overflow: "auto",
+                margin: "14px 0",
+              }}
+            >
+{JSON.stringify(payload, null, 2)}
+            </pre>
+          )}
           <div className="toolbar">
             <button className="btn gold">▶ Envoyer {selection.length} affaire(s) au jeu</button>
             <span className="pill">

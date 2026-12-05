@@ -1,21 +1,21 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import BoHeader from "@/components/bo/BoHeader";
-import { affaires } from "@/lib/demo";
+import { affairesSelection } from "@/lib/data";
 
-// BOA-6 : Liste 3 « Affaires à simuler » (sélection manuelle validée).
+// BOA-6 : « Affaires à simuler » (sélection manuelle validée).
 export default async function ASimulerPage() {
   const session = await auth();
   if (!session) redirect("/login");
 
-  const selection = affaires.filter((a) => a.etat === "SELECTIONNEE" || a.etat === "ENVOYEE");
+  const selection = await affairesSelection();
 
   return (
     <>
       <BoHeader who={session.user?.name ?? "Administrateur"} />
       <div className="bo-frame">
         <h1>
-          Liste 3 — Affaires à simuler <small>sélection manuelle validée</small>
+          Affaires à simuler <small>sélection manuelle validée</small>
         </h1>
         <div className="card">
           <table>

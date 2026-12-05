@@ -2,25 +2,29 @@ import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import BoHeader from "@/components/bo/BoHeader";
 import FicheDialog from "@/components/bo/FicheDialog";
-import { affaires } from "@/lib/demo";
+import { listAffaires } from "@/lib/data";
 
 // BOA-2 : Liste 1 « Tampon Zoho ».
 export default async function TamponPage() {
   const session = await auth();
   if (!session) redirect("/login");
 
+  const affaires = await listAffaires();
+
   return (
     <>
       <BoHeader who={session.user?.name ?? "Administrateur"} />
       <div className="bo-frame">
         <h1>
-          Liste 1 — Tampon Zoho{" "}
+          Tampon Zoho{" "}
           <small>Deals balisés « Carbon-Stop », base commune SylvaGreen Conseils</small>
         </h1>
         <div className="card">
           <div className="toolbar">
             <button className="btn solid">↻ Synchroniser</button>
-            <span className="pill">Dernière synchro : 04/12/2026 18:42 · {affaires.length} affaires</span>
+            <span className="pill">
+              Dernière synchro : à venir (brique A3) · {affaires.length} affaires
+            </span>
           </div>
           <table>
             <thead>

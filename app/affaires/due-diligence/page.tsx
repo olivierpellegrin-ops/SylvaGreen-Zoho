@@ -1,13 +1,14 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import BoHeader from "@/components/bo/BoHeader";
-import { affaires } from "@/lib/demo";
+import { listAffaires } from "@/lib/data";
 
 // BOA-4 : lancement due diligence (agent-bénéficiaires + Pappers).
 export default async function DueDiligencePage() {
   const session = await auth();
   if (!session) redirect("/login");
 
+  const affaires = await listAffaires();
   const cible = affaires.find((a) => a.note === null);
 
   return (
@@ -20,7 +21,9 @@ export default async function DueDiligencePage() {
         </h1>
         <div className="card">
           <div className="toolbar">
-            <button className="btn solid">▶ Lancer l&apos;analyse — {cible?.name ?? "aucune affaire nouvelle"}</button>
+            <button className="btn solid">
+              ▶ Lancer l&apos;analyse — {cible?.name ?? "aucune affaire nouvelle"}
+            </button>
             <span className="pill">Agent : agent-bénéficiaires · Sources : Zoho + Pappers /entreprise</span>
           </div>
           <h2 style={{ marginTop: 8 }}>Progression</h2>
