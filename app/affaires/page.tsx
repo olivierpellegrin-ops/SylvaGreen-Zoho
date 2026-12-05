@@ -81,7 +81,7 @@ export default async function AffairesPage() {
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
               <button className="btn solid">↻ Synchroniser le tampon</button>
               <a className="btn ghost" href="/affaires/tampon">
-                Voir Liste 1
+                Tampon Zoho
               </a>
               <a className="btn ghost" href="/affaires/criteres">
                 Critères de notation

@@ -6,10 +6,10 @@ import { signOut } from "next-auth/react";
 
 const TABS: { href: string; label: string }[] = [
   { href: "/affaires", label: "Accueil" },
-  { href: "/affaires/tampon", label: "Liste 1" },
+  { href: "/affaires/tampon", label: "Tampon Zoho" },
   { href: "/affaires/due-diligence", label: "Due diligence" },
-  { href: "/affaires/notees", label: "Liste 2" },
-  { href: "/affaires/a-simuler", label: "Liste 3" },
+  { href: "/affaires/notees", label: "Affaires notées" },
+  { href: "/affaires/a-simuler", label: "Affaires à simuler" },
   { href: "/affaires/envoi", label: "Envoi" },
   { href: "/affaires/criteres", label: "Critères" },
 ];
