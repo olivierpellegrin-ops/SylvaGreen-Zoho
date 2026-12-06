@@ -106,3 +106,30 @@ export async function poidsCourants(): Promise<number[]> {
   if (cfg && Array.isArray(cfg.weights)) return cfg.weights as number[];
   return [4, 3, 2, 2, 2, 2, 2, 3];
 }
+
+// Brique A3 — dernière synchro du tampon (AuditLog SYNC_TAMPON).
+export interface SynchroTampon {
+  at: string;
+  totales: number | null;
+  creees: number | null;
+  misesAJour: number | null;
+  inchangees: number | null;
+  erreur: string | null;
+}
+
+export async function derniereSynchro(): Promise<SynchroTampon | null> {
+  const log = await prisma.auditLog.findFirst({
+    where: { action: "SYNC_TAMPON" },
+    orderBy: { at: "desc" },
+  });
+  if (!log) return null;
+  const meta = (log.meta ?? {}) as Record<string, unknown>;
+  return {
+    at: majLabel(log.at) ?? "—",
+    totales: typeof meta.totales === "number" ? meta.totales : null,
+    creees: typeof meta.creees === "number" ? meta.creees : null,
+    misesAJour: typeof meta.misesAJour === "number" ? meta.misesAJour : null,
+    inchangees: typeof meta.inchangees === "number" ? meta.inchangees : null,
+    erreur: typeof meta.erreur === "string" ? meta.erreur : null,
+  };
+}

@@ -19,7 +19,7 @@ CI GitHub Actions (prisma generate + typecheck + build).
 
 - Next.js : **4000**
 - PostgreSQL : **5434**
-- Aucun autre service en A0.
+- Aucun autre service.
 
 ## Démarrage local
 
@@ -27,17 +27,26 @@ CI GitHub Actions (prisma generate + typecheck + build).
 docker compose up -d
 npm install
 npm run db:push
+npm run db:seed
 npm run dev
 ```
 
 Ouvrir http://localhost:4000 → redirection vers /login (identifiant/mot de passe admin via `.env`).
 
+Brique A3 (synchro Zoho) : renseigner dans `.env` les trois variables
+`ZOHO_CLIENT_ID`, `ZOHO_CLIENT_SECRET`, `ZOHO_REFRESH_TOKEN` (Self Client Zoho EU —
+cf. `.env.example`, jamais de vraies valeurs committées).
+
 ## Briques
 
-- **A0 (cette brique)** : socle + login « administrateur » + CI
-- A1 : modèle Prisma complet + 3 listes squelette (démo Lesbats, BGI, Gonnachon)
-- A2 : import Excel requalifié → écriture Zoho via API
-- A3 : synchro tampon Zoho (balise « Carbon-Stop », badge MAJ Zoho)
+- **A0 FAITE** : socle + login « administrateur » + CI
+- **A1 FAITE** : modèle Prisma complet + 3 listes + dataset démo (Lesbats, BGI, Gonnachon)
+- A2 : import Excel requalifié → écriture Zoho (couvert hors plateforme par le workflow Mistral
+  `import-carbonstop-deals` ; l'Excel devient inutile une fois le CRM à jour)
+- **A3 FAITE** : synchro tampon Zoho — bouton « Synchroniser » (accueil + Tampon Zoho) :
+  lit les Deals balisés « Carbon-Stop » du pipeline « Refinancement », upsert idempotent par
+  `zohoDealId` (jamais de suppression), badge MAJ Zoho + analyse obsolète sur modification,
+  journalisation AuditLog `SYNC_TAMPON`
 - A4 : due diligence IA (agent-bénéficiaires + Pappers, 8 postes, note entière /20)
 - A5 : sélection manuelle + « Envoyer au jeu » (GamePushLog idempotent)
 - A6 : critères modulables + durcissement

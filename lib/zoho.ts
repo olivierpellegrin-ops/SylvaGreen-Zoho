@@ -1,0 +1,158 @@
+// Client Zoho CRM (EU, API v8) — brique A3 : lecture du tampon.
+// Identifiants via .env : ZOHO_CLIENT_ID / ZOHO_CLIENT_SECRET / ZOHO_REFRESH_TOKEN
+// (jamais committés).
+
+const ZOHO_ACCOUNTS = "https://accounts.zoho.eu/oauth/v2/token";
+const ZOHO_CRM = "https://www.zohoapis.eu/crm/v8";
+
+export const BALISE_TAMPON = "Carbon-Stop";
+export const PIPELINE_TAMPON = "Refinancement";
+
+// Règle de cette org Zoho : toute lecture de liste EXIGE le paramètre fields.
+const CHAMPS_DEALS = [
+  "Deal_Name",
+  "Account_Name",
+  "Stage",
+  "Type_de_produit",
+  "Prix_d_acquisition_HT",
+  "Dur_e_des_loyers",
+  "Equipement_nature_et_marque",
+  "Description",
+  "Pipeline",
+  "Tag",
+  "Modified_Time",
+].join(",");
+
+export interface DealTampon {
+  zohoDealId: string;
+  name: string;
+  beneficiary: string;
+  etape: string | null;
+  produit: string | null;
+  amountCents: number | null;
+  durationMonths: number | null;
+  description: string | null;
+}
+
+interface DealBrut {
+  id: string;
+  Deal_Name?: string | null;
+  Account_Name?: { name?: string | null } | null;
+  Stage?: string | null;
+  Type_de_produit?: string | null;
+  Prix_d_acquisition_HT?: number | string | null;
+  Dur_e_des_loyers?: string | null;
+  Equipement_nature_et_marque?: string | null;
+  Description?: string | null;
+  Pipeline?: string | null;
+  Tag?: { name?: string | null }[] | null;
+  Modified_Time?: string | null;
+}
+
+interface PageZoho {
+  data?: DealBrut[];
+  info?: { more_records?: boolean; next_page_token?: string | null };
+}
+
+// Jeton d'accès mis en cache au niveau du module (validité ~55 min).
+let jeton: { token: string; expire: number } | null = null;
+
+async function accessToken(): Promise<string> {
+  const client_id = process.env.ZOHO_CLIENT_ID ?? "";
+  const client_secret = process.env.ZOHO_CLIENT_SECRET ?? "";
+  const refresh_token = process.env.ZOHO_REFRESH_TOKEN ?? "";
+  if (!client_id || !client_secret || !refresh_token) {
+    throw new Error(
+      "Identifiants Zoho absents du .env : renseigner ZOHO_CLIENT_ID, ZOHO_CLIENT_SECRET et ZOHO_REFRESH_TOKEN."
+    );
+  }
+  if (jeton && Date.now() < jeton.expire) return jeton.token;
+  const res = await fetch(ZOHO_ACCOUNTS, {
+    method: "POST",
+    body: new URLSearchParams({
+      refresh_token,
+      client_id,
+      client_secret,
+      grant_type: "refresh_token",
+    }),
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    throw new Error(`Zoho : échange du refresh token refusé (HTTP ${res.status}).`);
+  }
+  const body = (await res.json()) as { access_token?: string; expires_in?: number };
+  if (!body.access_token) {
+    throw new Error("Zoho : réponse OAuth sans access_token (refresh token à vérifier).");
+  }
+  const dureeS = body.expires_in && body.expires_in > 400 ? body.expires_in - 300 : 3300;
+  jeton = { token: body.access_token, expire: Date.now() + dureeS * 1000 };
+  return jeton.token;
+}
+
+function aLaBaliseTampon(d: DealBrut): boolean {
+  return (d.Tag ?? []).some(
+    (t) => (t?.name ?? "").trim().toLowerCase() === BALISE_TAMPON.toLowerCase()
+  );
+}
+
+function versDealTampon(d: DealBrut): DealTampon {
+  const prix = d.Prix_d_acquisition_HT;
+  const montant = prix == null || prix === "" ? null : Math.round(Number(prix) * 100);
+  const duree = d.Dur_e_des_loyers?.match(/(\d{1,3})/);
+  return {
+    zohoDealId: String(d.id),
+    name: d.Deal_Name?.trim() || "—",
+    beneficiary: d.Account_Name?.name?.trim() || "—",
+    etape: d.Stage?.trim() || null,
+    produit: d.Type_de_produit?.trim() || null,
+    amountCents: montant != null && Number.isFinite(montant) ? montant : null,
+    durationMonths: duree ? Number(duree[1]) : null,
+    description: d.Equipement_nature_et_marque?.trim() || d.Description?.trim() || null,
+  };
+}
+
+/**
+ * Lit le tampon Zoho : Deals balisés « Carbon-Stop » du pipeline « Refinancement ».
+ * Les Deals sont listés par pages (200/fetch) puis filtrés côté serveur :
+ * l'API ne lit pas les rapports natifs et la balise n'est pas requêtable.
+ */
+export async function lireTamponZoho(): Promise<DealTampon[]> {
+  const token = await accessToken();
+  const tampon: DealTampon[] = [];
+  let params: Record<string, string> = {
+    fields: CHAMPS_DEALS,
+    per_page: "200",
+    page: "1",
+  };
+  for (let garde = 0; garde < 25; garde++) {
+    const url = `${ZOHO_CRM}/Deals?${new URLSearchParams(params).toString()}`;
+    const res = await fetch(url, {
+      headers: { Authorization: `Zoho-oauthtoken ${token}` },
+      cache: "no-store",
+    });
+    if (res.status === 204) break;
+    if (!res.ok) {
+      throw new Error(`Zoho : lecture des affaires refusée (HTTP ${res.status}).`);
+    }
+    const body = (await res.json()) as PageZoho;
+    for (const d of body.data ?? []) {
+      if (!aLaBaliseTampon(d)) continue;
+      if ((d.Pipeline ?? "") !== PIPELINE_TAMPON) continue;
+      tampon.push(versDealTampon(d));
+    }
+    if (!body.info?.more_records) break;
+    const pageToken = body.info.next_page_token;
+    if (pageToken) {
+      params = { fields: CHAMPS_DEALS, per_page: "200", page_token: pageToken };
+    } else if (params.page) {
+      params = {
+        fields: CHAMPS_DEALS,
+        per_page: "200",
+        page: String(Number(params.page) + 1),
+      };
+    } else {
+      break;
+    }
+  }
+  return tampon;
+}

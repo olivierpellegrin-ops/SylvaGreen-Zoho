@@ -2,7 +2,8 @@ import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import BoHeader from "@/components/bo/BoHeader";
 import FicheDialog from "@/components/bo/FicheDialog";
-import { listAffaires } from "@/lib/data";
+import { synchroniserTampon } from "@/lib/actions";
+import { derniereSynchro, listAffaires } from "@/lib/data";
 
 // BOA-2 : Liste 1 « Tampon Zoho ».
 export default async function TamponPage() {
@@ -10,6 +11,7 @@ export default async function TamponPage() {
   if (!session) redirect("/login");
 
   const affaires = await listAffaires();
+  const synchro = await derniereSynchro();
 
   return (
     <>
@@ -21,9 +23,15 @@ export default async function TamponPage() {
         </h1>
         <div className="card">
           <div className="toolbar">
-            <button className="btn solid">↻ Synchroniser</button>
+            <form action={synchroniserTampon}>
+              <button className="btn solid">↻ Synchroniser</button>
+            </form>
             <span className="pill">
-              Dernière synchro : à venir (brique A3) · {affaires.length} affaires
+              {synchro
+                ? synchro.erreur
+                  ? `Dernière synchro : ${synchro.at} — ÉCHEC : ${synchro.erreur}`
+                  : `Dernière synchro : ${synchro.at} · ${synchro.creees} nouvelle(s), ${synchro.misesAJour} mise(s) à jour · ${affaires.length} affaires`
+                : `Jamais synchronisée · ${affaires.length} affaires`}
             </span>
           </div>
           <table>
