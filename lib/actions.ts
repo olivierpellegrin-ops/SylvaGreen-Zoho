@@ -200,7 +200,7 @@ export async function lancerDiligence(formData: FormData): Promise<void> {
       data: {
         affaireId: affaire.id,
         note: resultat.note,
-        report: { postes: resultat.postes, synthese: resultat.synthese },
+        report: JSON.parse(JSON.stringify({ postes: resultat.postes, synthese: resultat.synthese })),
         criteriaSet: poids,
       },
     });
@@ -221,7 +221,7 @@ export async function lancerDiligence(formData: FormData): Promise<void> {
   }
 
   await prisma.auditLog.create({
-    data: { action: "ANALYSE", actor: "agent-bénéficiaires", meta },
+    data: { action: "ANALYSE", actor: "agent-bénéficiaires", meta: JSON.parse(JSON.stringify(meta)) },
   });
 
   revalidatePath("/affaires");
