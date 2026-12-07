@@ -83,9 +83,16 @@ async function accessToken(): Promise<string> {
   if (!res.ok) {
     throw new Error(`Zoho : échange du refresh token refusé (HTTP ${res.status}).`);
   }
-  const body = (await res.json()) as { access_token?: string; expires_in?: number };
-  if (!body.access_token) {
-    throw new Error("Zoho : réponse OAuth sans access_token (refresh token à vérifier).");
+  const body = (await res.json().catch(() => null)) as
+    | { access_token?: string; expires_in?: number; error?: string; error_description?: string }
+    | null;
+  if (!body?.access_token) {
+    const cause = body?.error
+      ? `${body.error}${body.error_description ? ` (${body.error_description})` : ""}`
+      : "réponse sans access_token ni message d'erreur";
+    throw new Error(
+      `Zoho : OAuth refusé (${cause}). Vérifier dans le .env le trio ZOHO_CLIENT_ID + ZOHO_CLIENT_SECRET + ZOHO_REFRESH_TOKEN : mêmes valeurs que les secrets workspace zoho_*, un refresh token ne fonctionne qu'avec son propre client.`
+    );
   }
   const dureeS = body.expires_in && body.expires_in > 400 ? body.expires_in - 300 : 3300;
   jeton = { token: body.access_token, expire: Date.now() + dureeS * 1000 };
