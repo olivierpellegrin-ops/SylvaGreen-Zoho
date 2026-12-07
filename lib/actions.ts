@@ -43,6 +43,7 @@ export async function synchroniserTampon(): Promise<void> {
             produit: d.produit,
             amountCents: d.amountCents,
             durationMonths: d.durationMonths,
+            financeur: d.financeur,
             description: d.description,
             zohoUpdatedAt: new Date(),
           },
@@ -57,6 +58,7 @@ export async function synchroniserTampon(): Promise<void> {
         existante.produit !== d.produit ||
         existante.amountCents !== d.amountCents ||
         existante.durationMonths !== d.durationMonths ||
+        existante.financeur !== d.financeur ||
         existante.description !== d.description;
       if (!modifiee) {
         inchangees++;
@@ -71,6 +73,7 @@ export async function synchroniserTampon(): Promise<void> {
           produit: d.produit,
           amountCents: d.amountCents,
           durationMonths: d.durationMonths,
+          financeur: d.financeur,
           description: d.description,
           analysisObsolete: true,
           zohoUpdatedAt: new Date(),

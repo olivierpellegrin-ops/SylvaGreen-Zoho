@@ -18,6 +18,7 @@ export interface AffaireView {
   produit: string;
   montant: string;
   duree: string;
+  financeur: string;
   tri: string;
   description: string;
   postes: PosteScore[] | null;
@@ -40,6 +41,7 @@ function toView(a: {
   produit: string | null;
   amountCents: number | null;
   durationMonths: number | null;
+  financeur: string | null;
   triPct: number | null;
   description: string | null;
   status: string;
@@ -68,6 +70,7 @@ function toView(a: {
     produit: a.produit ?? "—",
     montant: euros(a.amountCents),
     duree: months(a.durationMonths),
+    financeur: a.financeur ?? "—",
     tri: pct(a.triPct),
     description: a.description ?? "",
     postes,

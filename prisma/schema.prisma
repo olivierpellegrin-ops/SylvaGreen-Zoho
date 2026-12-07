@@ -34,6 +34,7 @@ model Affaire {
   siren         String?
   etape         String? // étape Zoho (Négociation, Qualification…)
   produit       String? // CB / capital / participatif
+  financeur      String? // organisme financeur (compte Zoho « Financeur (organismes) »)
   amountCents   Int?
   durationMonths Int?
   triPct        Int?

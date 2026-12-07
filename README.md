@@ -46,7 +46,10 @@ cf. `.env.example`, jamais de vraies valeurs committées).
 - **A3 FAITE** : synchro tampon Zoho — bouton « Synchroniser » (accueil + Tampon Zoho) :
   lit les Deals balisés « Carbon-Stop » du pipeline « Refinancement », upsert idempotent par
   `zohoDealId` (jamais de suppression), badge MAJ Zoho + analyse obsolète sur modification,
-  journalisation AuditLog `SYNC_TAMPON`
+  journalisation AuditLog `SYNC_TAMPON`. Le champ « Financeur (organismes) » de Zoho est
+  importé dans `Affaire.financeur` (colonne « Financeur » du tampon + fiche affaire) ; il
+  devra figurer dans le payload d'envoi au jeu (brique A5) pour l'affichage frontoffice.
+  ⚠ Après `git pull` : `npm run db:push` requis (nouvelle colonne `Affaire.financeur`).
 - A4 : due diligence IA (agent-bénéficiaires + Pappers, 8 postes, note entière /20)
 - A5 : sélection manuelle + « Envoyer au jeu » (GamePushLog idempotent)
 - A6 : critères modulables + durcissement

@@ -15,6 +15,7 @@ const CHAMPS_DEALS = [
   "Stage",
   "Type_de_produit",
   "Prix_d_acquisition_HT",
+  "Financeur_organismes",
   "Dur_e_des_loyers",
   "Equipement_nature_et_marque",
   "Description",
@@ -31,6 +32,7 @@ export interface DealTampon {
   produit: string | null;
   amountCents: number | null;
   durationMonths: number | null;
+  financeur: string | null;
   description: string | null;
 }
 
@@ -42,6 +44,7 @@ interface DealBrut {
   Type_de_produit?: string | null;
   Prix_d_acquisition_HT?: number | string | null;
   Dur_e_des_loyers?: string | null;
+  Financeur_organismes?: { name?: string | null } | null;
   Equipement_nature_et_marque?: string | null;
   Description?: string | null;
   Pipeline?: string | null;
@@ -107,6 +110,7 @@ function versDealTampon(d: DealBrut): DealTampon {
     produit: d.Type_de_produit?.trim() || null,
     amountCents: montant != null && Number.isFinite(montant) ? montant : null,
     durationMonths: duree ? Number(duree[1]) : null,
+    financeur: d.Financeur_organismes?.name?.trim() || null,
     description: d.Equipement_nature_et_marque?.trim() || d.Description?.trim() || null,
   };
 }

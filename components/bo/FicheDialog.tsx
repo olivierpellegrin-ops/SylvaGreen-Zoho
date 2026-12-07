@@ -70,6 +70,10 @@ export default function FicheDialog({ affaire }: { affaire: AffaireView }) {
                     <td>{affaire.produit}</td>
                   </tr>
                   <tr>
+                    <td>Financeur</td>
+                    <td><b>{affaire.financeur}</b></td>
+                  </tr>
+                  <tr>
                     <td>Description</td>
                     <td>{affaire.description}</td>
                   </tr>
