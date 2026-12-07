@@ -291,6 +291,28 @@ tr:hover {
   font-size: 12px;
 }
 
+/* --- Synchro en cours (demande Olivier 08/12) : bouton ORANGE CLIGNOTANT
+       tant que la requête Zoho est en vol ; retour au vert dès que le
+       résultat arrive (l'action serveur rafraîchit la page). --- */
+@keyframes sync-blink {
+  0%,
+  100% {
+    background: var(--gold);
+    opacity: 1;
+  }
+  50% {
+    background: #8a6508;
+    opacity: 0.85;
+  }
+}
+
+.btn.sync-busy {
+  background: var(--gold);
+  color: #fff;
+  animation: sync-blink 1.1s ease-in-out infinite;
+  cursor: wait;
+}
+
 .toolbar {
   display: flex;
   gap: 10px;
