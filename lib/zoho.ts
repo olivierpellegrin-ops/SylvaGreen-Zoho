@@ -18,6 +18,7 @@ const CHAMPS_DEALS = [
   "Financeur_organismes",
   "Dur_e_des_loyers",
   "Equipement_nature_et_marque",
+  "R_gion",
   "Description",
   "Pipeline",
   "Tag",
@@ -28,6 +29,10 @@ export interface DealTampon {
   zohoDealId: string;
   name: string;
   beneficiary: string;
+  // Région du siège social du bénéficiaire (champ API « R_gion », label
+  // « Région »), posée sur les Deals par le workflow Mistral
+  // regions-carbonstop-deals via Pappers.
+  region: string | null;
   etape: string | null;
   produit: string | null;
   amountCents: number | null;
@@ -46,6 +51,7 @@ interface DealBrut {
   Dur_e_des_loyers?: string | null;
   Financeur_organismes?: { name?: string | null } | null;
   Equipement_nature_et_marque?: string | null;
+  R_gion?: string | null;
   Description?: string | null;
   Pipeline?: string | null;
   Tag?: { name?: string | null }[] | null;
@@ -113,6 +119,7 @@ function versDealTampon(d: DealBrut): DealTampon {
     zohoDealId: String(d.id),
     name: d.Deal_Name?.trim() || "—",
     beneficiary: d.Account_Name?.name?.trim() || "—",
+    region: d.R_gion?.trim() || null,
     etape: d.Stage?.trim() || null,
     produit: d.Type_de_produit?.trim() || null,
     amountCents: montant != null && Number.isFinite(montant) ? montant : null,

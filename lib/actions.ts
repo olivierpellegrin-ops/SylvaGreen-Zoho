@@ -41,6 +41,7 @@ export async function synchroniserTampon(): Promise<void> {
             zohoDealId: d.zohoDealId,
             name: d.name,
             beneficiary: d.beneficiary,
+            region: d.region,
             etape: d.etape,
             produit: d.produit,
             amountCents: d.amountCents,
@@ -56,6 +57,7 @@ export async function synchroniserTampon(): Promise<void> {
       const modifiee =
         existante.name !== d.name ||
         existante.beneficiary !== d.beneficiary ||
+        existante.region !== d.region ||
         existante.etape !== d.etape ||
         existante.produit !== d.produit ||
         existante.amountCents !== d.amountCents ||
@@ -71,6 +73,7 @@ export async function synchroniserTampon(): Promise<void> {
         data: {
           name: d.name,
           beneficiary: d.beneficiary,
+          region: d.region,
           etape: d.etape,
           produit: d.produit,
           amountCents: d.amountCents,
@@ -133,7 +136,7 @@ export async function lancerDiligence(formData: FormData): Promise<void> {
     }
     meta.zoho = "ok";
     meta.siren = compte.siren;
-    meta.region = compte.region;
+    meta.region = affaire.region ?? compte.region;
 
     // 2) Fiche Pappers (scoring en repli si les crédits sont épuisés).
     const pappers = await ficheDiligence(compte.siren);
@@ -159,7 +162,7 @@ export async function lancerDiligence(formData: FormData): Promise<void> {
         description: affaire.description,
       },
       compte: {
-        region: compte.region,
+        region: affaire.region ?? compte.region,
         industry: compte.industry,
         chiffreAffairesEuros: compte.chiffreAffaires,
         effectif: compte.effectif,
@@ -210,7 +213,9 @@ export async function lancerDiligence(formData: FormData): Promise<void> {
         status: affaire.status === "NOUVELLE" ? "ANALYSEE" : affaire.status,
         analysisObsolete: false,
         siren: compte.siren,
-        region: compte.region ?? pappers.region ?? affaire.region,
+        // Priorité à la région du Deal (R_gion, siège vérifié Pappers par le
+        // workflow regions-carbonstop-deals), puis replis compte + fiche.
+        region: affaire.region ?? compte.region ?? pappers.region,
       },
     });
     meta.rapport = "ok";
