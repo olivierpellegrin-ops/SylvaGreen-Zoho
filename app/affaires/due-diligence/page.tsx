@@ -1,7 +1,10 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import BoHeader from "@/components/bo/BoHeader";
-import { listAffaires } from "@/lib/data";
+import DiligenceButton from "@/components/bo/DiligenceButton";
+import { CRITERES } from "@/lib/diligence";
+import { derniereAnalyse, listAffaires } from "@/lib/data";
+import { lancerDiligence } from "@/lib/actions";
 
 // BOA-4 : lancement due diligence (agent-bénéficiaires + Pappers).
 export default async function DueDiligencePage() {
@@ -9,7 +12,32 @@ export default async function DueDiligencePage() {
   if (!session) redirect("/login");
 
   const affaires = await listAffaires();
-  const cible = affaires.find((a) => a.note === null);
+  const analyse = await derniereAnalyse();
+
+  // Analysables : NOUVELLE d'abord, puis ANALYSEE (obsolète en priorité),
+  // puis ANALYSEE saines. Une SELECTIONNEE obsolète reste relançable.
+  // Jamais ENVOYEE ni ARCHIVEE.
+  const candidates = affaires
+    .filter((a) => a.etat === "NOUVELLE" || a.etat === "ANALYSEE" || (a.etat === "SELECTIONNEE" && a.obsolete))
+    .sort((a, b) => {
+      const rang = (x: typeof a) => (x.etat === "NOUVELLE" ? 0 : x.obsolete ? 1 : 2);
+      return rang(a) - rang(b);
+    });
+  const aucune = candidates.length === 0;
+
+  const badge = (v: string | null, echec: boolean) => {
+    if (v === "ok" || v?.startsWith("ok")) return <span className="badge b-ok">Fait</span>;
+    if (echec || v === "erreur") return <span className="badge b-bad">Erreur</span>;
+    return <span className="badge b-neutral">En attente</span>;
+  };
+  const etapes = analyse?.etapes ?? { zoho: null, pappers: null, agent: null, rapport: null };
+  const echec = Boolean(analyse?.erreur);
+  const faites =
+    (etapes.zoho?.startsWith("ok") ? 1 : 0) +
+    (etapes.pappers?.startsWith("ok") ? 1 : 0) +
+    (etapes.agent === "ok" ? 1 : 0) +
+    (etapes.rapport === "ok" ? 1 : 0);
+  const largeur = echec ? `${Math.max(faites, 1) * 25}%` : `${faites * 25}%`;
 
   return (
     <>
@@ -20,41 +48,55 @@ export default async function DueDiligencePage() {
           <small>agent-bénéficiaires + Pappers — 8 postes pondérés, note entière /20</small>
         </h1>
         <div className="card">
-          <div className="toolbar">
-            <button className="btn solid">
-              ▶ Lancer l&apos;analyse — {cible?.name ?? "aucune affaire nouvelle"}
-            </button>
+          <form action={lancerDiligence} className="toolbar">
+            <select name="affaireId" defaultValue={candidates[0]?.id ?? ""} style={{ maxWidth: 360 }}>
+              {aucune && <option value="">Aucune affaire à analyser</option>}
+              {candidates.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.etat === "NOUVELLE" ? "🆕 " : a.obsolete ? "↻ obsolète — " : "↻ "}
+                  {a.name} — {a.beneficiary}
+                </option>
+              ))}
+            </select>
+            <DiligenceButton disabled={aucune} />
             <span className="pill">Agent : agent-bénéficiaires · Sources : Zoho + Pappers /entreprise</span>
+          </form>
+          <div className="toolbar" style={{ marginTop: 10 }}>
+            <span className="pill">
+              {analyse
+                ? echec
+                  ? `Dernière analyse : ${analyse.at} — ${analyse.affaire} — ÉCHEC : ${analyse.erreur}`
+                  : `Dernière analyse : ${analyse.at} — ${analyse.affaire} — note ${analyse.note}/20 · SIREN ${analyse.siren} · ${analyse.region} · modèle ${analyse.modele}`
+                : "Aucune analyse lancée pour l'instant"}
+            </span>
           </div>
           <h2 style={{ marginTop: 8 }}>Progression</h2>
           <div className="bar" style={{ height: 14, marginBottom: 10 }}>
-            <i style={{ width: "62%" }} />
+            <i style={{ width: largeur }} />
           </div>
           <table>
+            <thead>
+              <tr>
+                <th>Étape</th>
+                <th>Statut</th>
+              </tr>
+            </thead>
             <tbody>
               <tr>
-                <td>Lecture Deal Zoho + compte bénéficiaire</td>
-                <td>
-                  <span className="badge b-ok">Fait</span>
-                </td>
+                <td>Lecture Deal Zoho + compte bénéficiaire (SIREN, région)</td>
+                <td>{badge(etapes.zoho, echec)}</td>
               </tr>
               <tr>
-                <td>Finances Pappers (3 exercices)</td>
-                <td>
-                  <span className="badge b-ok">Fait</span>
-                </td>
+                <td>Finances Pappers (3 exercices + scoring)</td>
+                <td>{badge(etapes.pappers, echec)}</td>
               </tr>
               <tr>
-                <td>Scoring des 8 postes par l&apos;agent</td>
-                <td>
-                  <span className="badge b-mid">En cours…</span>
-                </td>
+                <td>Scoring des {CRITERES.length} postes par l&apos;agent</td>
+                <td>{badge(etapes.agent, echec)}</td>
               </tr>
               <tr>
                 <td>Rédaction du rapport et note entière</td>
-                <td>
-                  <span className="badge b-neutral">En attente</span>
-                </td>
+                <td>{badge(etapes.rapport, echec)}</td>
               </tr>
             </tbody>
           </table>
@@ -62,7 +104,7 @@ export default async function DueDiligencePage() {
         <div className="demo-note">
           Une affaire analysée passe R-STAT-1 → R-STAT-2 (NOUVELLE → ANALYSÉE). Toute MAJ Zoho
           repasse l&apos;analyse en obsolète et permet une relance. L&apos;agent-bénéficiaires ne
-          JAMAIS évaluer le profil investisseur (rôle de l&apos;agent investisseurs).
+          doit JAMAIS évaluer le profil investisseur (rôle de l&apos;agent investisseurs).
         </div>
       </div>
     </>

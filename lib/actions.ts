@@ -4,7 +4,9 @@ import { revalidatePath } from "next/cache";
 
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { lireTamponZoho } from "@/lib/zoho";
+import { lireTamponZoho, chercherCompte } from "@/lib/zoho";
+import { ficheDiligence } from "@/lib/pappers";
+import { noterDiligence, POIDS_DEFAUT } from "@/lib/diligence";
 
 // Brique A3 — synchro du tampon Zoho : Deals balisés « Carbon-Stop » du
 // pipeline « Refinancement ». Idempotent, JAMAIS de suppression (archivage
@@ -97,3 +99,135 @@ export async function synchroniserTampon(): Promise<void> {
   revalidatePath("/affaires");
   revalidatePath("/affaires/tampon");
 }
+
+// ---------------------------------------------------------------------------
+// Brique A4 — due diligence IA (agent-bénéficiaires + Pappers) :
+// 1. compte Zoho du bénéficiaire (SIREN + région) ;
+// 2. fiche Pappers (finances 3 exercices + scoring non financier) ;
+// 3. notation sur les 8 postes pondérés par l'agent Mistral dédié ;
+// 4. stockage DueDiligence + passage ANALYSEE (R-STAT-2).
+// Journalisée (AuditLog ANALYSE), succès comme échec. L'affaire reste
+// SELECTIONNEE si elle l'était déjà (la relance rafraîchit son analyse).
+
+export async function lancerDiligence(formData: FormData): Promise<void> {
+  const session = await auth();
+  if (!session) throw new Error("Session expirée : reconnectez-vous.");
+
+  const affaireId = String(formData.get("affaireId") ?? "");
+  const affaire = await prisma.affaire.findUnique({ where: { id: affaireId } });
+  if (!affaire) throw new Error("Affaire introuvable — synchroniser le tampon puis réessayer.");
+
+  let meta: Record<string, unknown> = { affaire: affaire.name };
+  try {
+    // 1) Compte bénéficiaire Zoho : SIREN + région.
+    const compte = await chercherCompte(affaire.beneficiary);
+    if (!compte) {
+      throw new Error(
+        `Compte Zoho « ${affaire.beneficiary} » introuvable par nom exact : vérifier l'intitulé du compte dans le CRM.`
+      );
+    }
+    if (!compte.siren) {
+      throw new Error(
+        `SIREN absent du compte Zoho « ${compte.nom} » (champ SIRET) : renseigner la fiche du bénéficiaire.`
+      );
+    }
+    meta.zoho = "ok";
+    meta.siren = compte.siren;
+    meta.region = compte.region;
+
+    // 2) Fiche Pappers (scoring en repli si les crédits sont épuisés).
+    const pappers = await ficheDiligence(compte.siren);
+    meta.pappers = pappers.scoringStatut === "ok" ? "ok" : "ok sans scoring (crédits Pappers)";
+
+    // 3) Poids des 8 postes : snapshot au moment de l'analyse.
+    const cfg = await prisma.criteriaConfig.findFirst();
+    const poids =
+      cfg && Array.isArray(cfg.weights) && cfg.weights.length === 8
+        ? (cfg.weights as number[])
+        : POIDS_DEFAUT;
+
+    // 4) Notation par l'agent-bénéficiaires (poids des 8 postes passés à l'agent).
+    const resultat = await noterDiligence({
+      affaire: {
+        name: affaire.name,
+        beneficiary: affaire.beneficiary,
+        etape: affaire.etape,
+        produit: affaire.produit,
+        financeur: affaire.financeur,
+        montantEuros: affaire.amountCents != null ? Math.round(affaire.amountCents / 100) : null,
+        dureeMois: affaire.durationMonths,
+        description: affaire.description,
+      },
+      compte: {
+        region: compte.region,
+        industry: compte.industry,
+        chiffreAffairesEuros: compte.chiffreAffaires,
+        effectif: compte.effectif,
+      },
+      pappers: {
+        denomination: pappers.denomination,
+        etat: pappers.etat,
+        formeJuridique: pappers.formeJuridique,
+        dateCreation: pappers.dateCreation,
+        region: pappers.region,
+        dirigeants: pappers.dirigeants.map((d) => ({
+          nom: d.nom,
+          qualite: d.qualite,
+          age: d.age,
+        })),
+        finances: pappers.finances.map((f) => ({
+          annee: f.annee,
+          ca: f.ca,
+          resultatNet: f.resultatNet,
+          ebitda: f.ebitda,
+        })),
+        proceduresCollectives: pappers.proceduresCollectives,
+        scoring: pappers.scoring
+          ? {
+              note: pappers.scoring.note,
+              score: pappers.scoring.score,
+              probabiliteDefaillance1an: pappers.scoring.probabiliteDefaillance1an,
+              risque: pappers.scoring.risque,
+            }
+          : null,
+        scoringStatut: pappers.scoringStatut,
+      },
+    }, poids);
+    meta.agent = "ok";
+
+    // 5) Persistance : rapport + note + état plateforme.
+    await prisma.dueDiligence.create({
+      data: {
+        affaireId: affaire.id,
+        note: resultat.note,
+        report: { postes: resultat.postes, synthese: resultat.synthese },
+        criteriaSet: poids,
+      },
+    });
+    await prisma.affaire.update({
+      where: { id: affaire.id },
+      data: {
+        status: affaire.status === "NOUVELLE" ? "ANALYSEE" : affaire.status,
+        analysisObsolete: false,
+        siren: compte.siren,
+        region: compte.region ?? pappers.region ?? affaire.region,
+      },
+    });
+    meta.rapport = "ok";
+    meta.note = resultat.note;
+    meta.modele = resultat.modele;
+  } catch (e) {
+    meta.erreur = e instanceof Error ? e.message : String(e);
+  }
+
+  await prisma.auditLog.create({
+    data: { action: "ANALYSE", actor: "agent-bénéficiaires", meta },
+  });
+
+  revalidatePath("/affaires");
+  revalidatePath("/affaires/tampon");
+  revalidatePath("/affaires/due-diligence");
+  revalidatePath("/affaires/notees");
+  revalidatePath("/affaires/a-simuler");
+}
+

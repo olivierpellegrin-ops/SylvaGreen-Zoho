@@ -136,3 +136,40 @@ export async function derniereSynchro(): Promise<SynchroTampon | null> {
     erreur: typeof meta.erreur === "string" ? meta.erreur : null,
   };
 }
+
+// Brique A4 — dernière due diligence lancée (AuditLog ANALYSE).
+export interface AnalyseRecente {
+  at: string;
+  affaire: string | null;
+  note: number | null;
+  siren: string | null;
+  region: string | null;
+  modele: string | null;
+  etapes: { zoho: string | null; pappers: string | null; agent: string | null; rapport: string | null };
+  erreur: string | null;
+}
+
+export async function derniereAnalyse(): Promise<AnalyseRecente | null> {
+  const log = await prisma.auditLog.findFirst({
+    where: { action: "ANALYSE" },
+    orderBy: { at: "desc" },
+  });
+  if (!log) return null;
+  const meta = (log.meta ?? {}) as Record<string, unknown>;
+  const txt = (v: unknown) => (typeof v === "string" ? v : null);
+  return {
+    at: majLabel(log.at) ?? "—",
+    affaire: txt(meta.affaire),
+    note: typeof meta.note === "number" ? meta.note : null,
+    siren: txt(meta.siren),
+    region: txt(meta.region),
+    modele: txt(meta.modele),
+    etapes: {
+      zoho: txt(meta.zoho),
+      pappers: txt(meta.pappers),
+      agent: txt(meta.agent),
+      rapport: txt(meta.rapport),
+    },
+    erreur: txt(meta.erreur),
+  };
+}

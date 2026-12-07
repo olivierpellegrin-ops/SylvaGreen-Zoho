@@ -1,4 +1,4 @@
-// Client Zoho CRM (EU, API v8) — brique A3 : lecture du tampon.
+// Client Zoho CRM (EU, API v8) — briques A3 (tampon) + A4 (compte bénéficiaire).
 // Identifiants via .env : ZOHO_CLIENT_ID / ZOHO_CLIENT_SECRET / ZOHO_REFRESH_TOKEN
 // (jamais committés).
 
@@ -166,4 +166,77 @@ export async function lireTamponZoho(): Promise<DealTampon[]> {
     }
   }
   return tampon;
+}
+
+// ---------------------------------------------------------------------------
+// Brique A4 — lecture du COMPTE bénéficiaire de l'affaire.
+// Convention SylvaGreen : le champ SIRET du CRM porte le SIREN (9 chiffres) ;
+// Billing_State = région (cf. topic zoho-crm-prospection).
+
+const CHAMPS_COMPTES = [
+  "Account_Name",
+  "Billing_State",
+  "SIRET",
+  "Industry",
+  "Annual_Revenue",
+  "Employees",
+].join(",");
+
+export interface CompteTampon {
+  zohoAccountId: string;
+  nom: string;
+  region: string | null;
+  siren: string | null;
+  industry: string | null;
+  chiffreAffaires: number | null; // Annual_Revenue, parsé
+  effectif: number | null; // Employees, parsé
+}
+
+interface CompteBrut {
+  id: string;
+  Account_Name?: string | null;
+  Billing_State?: string | null;
+  SIRET?: string | null;
+  Industry?: string | null;
+  Annual_Revenue?: string | number | null;
+  Employees?: string | number | null;
+}
+
+function nombreZoho(v: string | number | null | undefined): number | null {
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  const nettoye = String(v ?? "").replace(/[^\d.]/g, "");
+  if (!nettoye) return null;
+  const n = Number(nettoye);
+  return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * Cherche le compte bénéficiaire par nom EXACT (le Deal importé porte le nom
+ * du compte, pas son id). Utilisé par la due diligence A4 pour SIREN + région.
+ */
+export async function chercherCompte(nom: string): Promise<CompteTampon | null> {
+  const token = await accessToken();
+  const url = `${ZOHO_CRM}/Accounts/search?criteria=${encodeURIComponent(
+    `(Account_Name:equals:${nom})`
+  )}&fields=${CHAMPS_COMPTES}`;
+  const res = await fetch(url, {
+    headers: { Authorization: `Zoho-oauthtoken ${token}` },
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    throw new Error(`Zoho : lecture du compte bénéficiaire refusée (HTTP ${res.status}).`);
+  }
+  const body = (await res.json()) as { data?: CompteBrut[] };
+  const c = (body.data ?? [])[0];
+  if (!c) return null;
+  const sirenChiffres = String(c.SIRET ?? "").replace(/\D/g, "");
+  return {
+    zohoAccountId: String(c.id),
+    nom: c.Account_Name?.trim() || nom,
+    region: c.Billing_State?.trim() || null,
+    siren: sirenChiffres.length >= 9 ? sirenChiffres.slice(0, 9) : null,
+    industry: c.Industry?.trim() || null,
+    chiffreAffaires: nombreZoho(c.Annual_Revenue),
+    effectif: nombreZoho(c.Employees),
+  };
 }

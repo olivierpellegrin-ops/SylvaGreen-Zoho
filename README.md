@@ -50,7 +50,20 @@ cf. `.env.example`, jamais de vraies valeurs committées).
   importé dans `Affaire.financeur` (colonne « Financeur » du tampon + fiche affaire) ; il
   devra figurer dans le payload d'envoi au jeu (brique A5) pour l'affichage frontoffice.
   ⚠ Après `git pull` : `npm run db:push` requis (nouvelle colonne `Affaire.financeur`).
-- A4 : due diligence IA (agent-bénéficiaires + Pappers, 8 postes, note entière /20)
+- **A4 FAITE** : due diligence IA — agent-bénéficiaires **embarqué** (`lib/diligence.ts` :
+  system prompt Mistral dédié, mission affaire UNIQUEMENT, jamais le profil investisseur, D3 ;
+  8 postes pondérés, note entière /20 = somme recalculée, aucun chiffre inventé) ;
+  fiche Pappers `/entreprise` + scoring non financier avec **repli sans scoring** si les
+  crédits sont épuisés (`lib/pappers.ts`) ; lecture du compte Zoho bénéficiaire
+  (`chercherCompte` : SIREN champ SIRET + région Billing_State) ; stockage `DueDiligence`
+  + passage ANALYSEE + région/SIREN écrits sur l'affaire ; écran BOA-4 : sélecteur
+  d'affaires + bouton avec état d'attente + progression réelle (AuditLog ANALYSE).
+  Env en plus : `PAPPERS_API_KEY` (dashboard pappers.fr ; ~31 crédits/affaire avec scoring,
+  1 sans) + `MISTRAL_API_KEY` (console.mistral.ai, clé dédiée back-office) +
+  `MISTRAL_MODEL` optionnel (défaut mistral-large-latest).
+  ⚠ Le refresh token Zoho doit aussi couvrir les comptes : régénérer un code avec le scope
+  `ZohoCRM.modules.deals.ALL,ZohoCRM.modules.accounts.READ` puis l'ÉCHANGER (jamais le
+  coller tel quel). Aucune dépendance, aucun changement de schéma : `git pull` + `npm run dev`.
 - A5 : sélection manuelle + « Envoyer au jeu » (GamePushLog idempotent)
 - A6 : critères modulables + durcissement
 - A7 : dataset démo (Lesbats, BGI, Gonnachon)
