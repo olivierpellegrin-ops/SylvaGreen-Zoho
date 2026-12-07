@@ -1,125 +1,169 @@
-// Accès Zoho CRM (EU, API v8) — playbook du topic zoho-crm-prospection.
-// - Échange refresh token -> access token avec cache 50 min (leçon 401 en
-//   cascade : JAMAIS de cache de token sans TTL).
-// - Le refresh token n'expire pas tant qu'il n'est pas révoqué.
-// - Les credentials vivent dans l'environnement, jamais en base ni dans le repo.
+// Client Zoho CRM (EU, API v8) — brique A3 : lecture du tampon.
+// Identifiants via .env : ZOHO_CLIENT_ID / ZOHO_CLIENT_SECRET / ZOHO_REFRESH_TOKEN
+// (jamais committés).
 
-const ZOHO_ACCOUNTS = "https://accounts.zoho.eu";
-const ZOHO_API = "https://www.zohoapis.eu";
-const TOKEN_TTL_MS = 50 * 60 * 1000;
+const ZOHO_ACCOUNTS = "https://accounts.zoho.eu/oauth/v2/token";
+const ZOHO_CRM = "https://www.zohoapis.eu/crm/v8";
 
-let cache: { token: string; ts: number } | null = null;
+export const BALISE_TAMPON = "Carbon-Stop";
+export const PIPELINE_TAMPON = "Refinancement";
 
-export function zohoConfigured(): boolean {
-  return Boolean(
-    process.env.ZOHO_CLIENT_ID &&
-    process.env.ZOHO_CLIENT_SECRET &&
-    process.env.ZOHO_REFRESH_TOKEN
+// Règle de cette org Zoho : toute lecture de liste EXIGE le paramètre fields.
+const CHAMPS_DEALS = [
+  "Deal_Name",
+  "Account_Name",
+  "Stage",
+  "Type_de_produit",
+  "Prix_d_acquisition_HT",
+  "Financeur_organismes",
+  "Dur_e_des_loyers",
+  "Equipement_nature_et_marque",
+  "Description",
+  "Pipeline",
+  "Tag",
+  "Modified_Time",
+].join(",");
+
+export interface DealTampon {
+  zohoDealId: string;
+  name: string;
+  beneficiary: string;
+  etape: string | null;
+  produit: string | null;
+  amountCents: number | null;
+  durationMonths: number | null;
+  financeur: string | null;
+  description: string | null;
+}
+
+interface DealBrut {
+  id: string;
+  Deal_Name?: string | null;
+  Account_Name?: { name?: string | null } | null;
+  Stage?: string | null;
+  Type_de_produit?: string | null;
+  Prix_d_acquisition_HT?: number | string | null;
+  Dur_e_des_loyers?: string | null;
+  Financeur_organismes?: { name?: string | null } | null;
+  Equipement_nature_et_marque?: string | null;
+  Description?: string | null;
+  Pipeline?: string | null;
+  Tag?: { name?: string | null }[] | null;
+  Modified_Time?: string | null;
+}
+
+interface PageZoho {
+  data?: DealBrut[];
+  info?: { more_records?: boolean; next_page_token?: string | null };
+}
+
+// Jeton d'accès mis en cache au niveau du module (validité ~55 min).
+let jeton: { token: string; expire: number } | null = null;
+
+async function accessToken(): Promise<string> {
+  const client_id = process.env.ZOHO_CLIENT_ID ?? "";
+  const client_secret = process.env.ZOHO_CLIENT_SECRET ?? "";
+  const refresh_token = process.env.ZOHO_REFRESH_TOKEN ?? "";
+  if (!client_id || !client_secret || !refresh_token) {
+    throw new Error(
+      "Identifiants Zoho absents du .env : renseigner ZOHO_CLIENT_ID, ZOHO_CLIENT_SECRET et ZOHO_REFRESH_TOKEN."
+    );
+  }
+  if (jeton && Date.now() < jeton.expire) return jeton.token;
+  const res = await fetch(ZOHO_ACCOUNTS, {
+    method: "POST",
+    body: new URLSearchParams({
+      refresh_token,
+      client_id,
+      client_secret,
+      grant_type: "refresh_token",
+    }),
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    throw new Error(`Zoho : échange du refresh token refusé (HTTP ${res.status}).`);
+  }
+  const body = (await res.json().catch(() => null)) as
+    | { access_token?: string; expires_in?: number; error?: string; error_description?: string }
+    | null;
+  if (!body?.access_token) {
+    const cause = body?.error
+      ? `${body.error}${body.error_description ? ` (${body.error_description})` : ""}`
+      : "réponse sans access_token ni message d'erreur";
+    throw new Error(
+      `Zoho : OAuth refusé (${cause}). Vérifier dans le .env le trio ZOHO_CLIENT_ID + ZOHO_CLIENT_SECRET + ZOHO_REFRESH_TOKEN : mêmes valeurs que les secrets workspace zoho_*, un refresh token ne fonctionne qu'avec son propre client.`
+    );
+  }
+  const dureeS = body.expires_in && body.expires_in > 400 ? body.expires_in - 300 : 3300;
+  jeton = { token: body.access_token, expire: Date.now() + dureeS * 1000 };
+  return jeton.token;
+}
+
+function aLaBaliseTampon(d: DealBrut): boolean {
+  return (d.Tag ?? []).some(
+    (t) => (t?.name ?? "").trim().toLowerCase() === BALISE_TAMPON.toLowerCase()
   );
 }
 
-export async function accessToken(): Promise<string> {
-  if (cache && Date.now() - cache.ts < TOKEN_TTL_MS) return cache.token;
-  const params = new URLSearchParams({
-    refresh_token: process.env.ZOHO_REFRESH_TOKEN!,
-    client_id: process.env.ZOHO_CLIENT_ID!,
-    client_secret: process.env.ZOHO_CLIENT_SECRET!,
-    grant_type: "refresh_token",
-  });
-  const res = await fetch(`${ZOHO_ACCOUNTS}/oauth/v2/token?${params.toString()}`, {
-    method: "POST",
-    cache: "no-store",
-  });
-  const body = (await res.json()) as { access_token?: string; error?: string };
-  if (!res.ok || !body.access_token) {
-    throw new Error(`Zoho token : ${body.error ?? res.status}`);
-  }
-  cache = { token: body.access_token, ts: Date.now() };
-  return body.access_token;
+function versDealTampon(d: DealBrut): DealTampon {
+  const prix = d.Prix_d_acquisition_HT;
+  const montant = prix == null || prix === "" ? null : Math.round(Number(prix) * 100);
+  const duree = d.Dur_e_des_loyers?.match(/(\d{1,3})/);
+  return {
+    zohoDealId: String(d.id),
+    name: d.Deal_Name?.trim() || "—",
+    beneficiary: d.Account_Name?.name?.trim() || "—",
+    etape: d.Stage?.trim() || null,
+    produit: d.Type_de_produit?.trim() || null,
+    amountCents: montant != null && Number.isFinite(montant) ? montant : null,
+    durationMonths: duree ? Number(duree[1]) : null,
+    financeur: d.Financeur_organismes?.name?.trim() || null,
+    description: d.Equipement_nature_et_marque?.trim() || d.Description?.trim() || null,
+  };
 }
 
-async function apiGet<T>(path: string, params: URLSearchParams): Promise<T> {
+/**
+ * Lit le tampon Zoho : Deals balisés « Carbon-Stop » du pipeline « Refinancement ».
+ * Les Deals sont listés par pages (200/fetch) puis filtrés côté serveur :
+ * l'API ne lit pas les rapports natifs et la balise n'est pas requêtable.
+ */
+export async function lireTamponZoho(): Promise<DealTampon[]> {
   const token = await accessToken();
-  const res = await fetch(`${ZOHO_API}${path}?${params.toString()}`, {
-    headers: { Authorization: `Zoho-oauthtoken ${token}` },
-    cache: "no-store",
-  });
-  const text = await res.text();
-  if (!res.ok) {
-    throw new Error(`Zoho ${path} : ${res.status} ${text.slice(0, 200)}`);
-  }
-  return JSON.parse(text) as T;
-}
-
-export interface ZohoDeal {
-  id: string;
-  Deal_Name?: string | { name?: string };
-  Stage?: string;
-  Amount?: number | string | null; // euros Zoho (pas des centimes)
-  Type?: string | null;
-  Description?: string | null;
-  Account_Name?: { id?: string; name?: string } | null;
-}
-
-export interface ZohoCompte {
-  id: string;
-  nom: string;
-  region: string | null; // Billing_State
-  siren: string | null;
-}
-
-function dealName(d: ZohoDeal): string {
-  if (typeof d.Deal_Name === "string") return d.Deal_Name;
-  return d.Deal_Name?.name ?? "Affaire sans nom";
-}
-
-// Deals balisés « Carbon-Stop » (l'API ne lit pas les rapports natifs, la
-// balise fait foi — arbitrage D1/D8). Pagination 200.
-export async function chercherDealsBalise(tag: string): Promise<ZohoDeal[]> {
-  const out: ZohoDeal[] = [];
-  let page = 1;
-  for (;;) {
-    const params = new URLSearchParams({
-      criteria: `(Tag:equals:${tag})`,
-      per_page: "200",
-      page: String(page),
+  const tampon: DealTampon[] = [];
+  let params: Record<string, string> = {
+    fields: CHAMPS_DEALS,
+    per_page: "200",
+    page: "1",
+  };
+  for (let garde = 0; garde < 25; garde++) {
+    const url = `${ZOHO_CRM}/Deals?${new URLSearchParams(params).toString()}`;
+    const res = await fetch(url, {
+      headers: { Authorization: `Zoho-oauthtoken ${token}` },
+      cache: "no-store",
     });
-    const body = await apiGet<{ data?: ZohoDeal[] }>(
-      "/crm/v8/Deals/search",
-      params
-    );
-    const data = body.data ?? [];
-    out.push(...data);
-    if (data.length < 200) break;
-    page++;
+    if (res.status === 204) break;
+    if (!res.ok) {
+      throw new Error(`Zoho : lecture des affaires refusée (HTTP ${res.status}).`);
+    }
+    const body = (await res.json()) as PageZoho;
+    for (const d of body.data ?? []) {
+      if (!aLaBaliseTampon(d)) continue;
+      if ((d.Pipeline ?? "") !== PIPELINE_TAMPON) continue;
+      tampon.push(versDealTampon(d));
+    }
+    if (!body.info?.more_records) break;
+    const pageToken = body.info.next_page_token;
+    if (pageToken) {
+      params = { fields: CHAMPS_DEALS, per_page: "200", page_token: pageToken };
+    } else if (params.page) {
+      params = {
+        fields: CHAMPS_DEALS,
+        per_page: "200",
+        page: String(Number(params.page) + 1),
+      };
+    } else {
+      break;
+    }
   }
-  return out;
+  return tampon;
 }
-
-// Fiche compte bénéficiaire : nom, région (Billing_State), SIREN.
-export async function ficheCompte(id: string): Promise<ZohoCompte | null> {
-  const params = new URLSearchParams({
-    fields: "Account_Name,Billing_State,SIRET",
-  });
-  try {
-    const body = await apiGet<{ data?: { Account_Name?: string; Billing_State?: string; SIRET?: string }[] }>(
-      `/crm/v8/Accounts/${id}`,
-      params
-    );
-    const a = body.data?.[0];
-    if (!a) return null;
-    const siren = a.SIRET ? String(a.SIRET).replace(/\D/g, "").slice(0, 9) : null;
-    return { id, nom: a.Account_Name ?? "—", region: a.Billing_State ?? null, siren: siren && siren.length === 9 ? siren : null };
-  } catch {
-    return null;
-  }
-}
-
-export function montantCents(amount: ZohoDeal["Amount"]): number | null {
-  if (amount === null || amount === undefined || amount === "") return null;
-  const euros = typeof amount === "number" ? amount : Number(String(amount).replace(",", "."));
-  if (!Number.isFinite(euros)) return null;
-  return Math.round(euros * 100);
-}
-
-export { dealName };

@@ -1,8 +1,8 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import BoHeader from "@/components/bo/BoHeader";
+import SyncButton from "@/components/bo/SyncButton";
 import { listAffaires } from "@/lib/data";
-import { synchroniserTamponAction } from "./tampon/actions";
 
 // BOA-1 : accueil / vue d'ensemble.
 export default async function AffairesPage() {
@@ -81,11 +81,7 @@ export default async function AffairesPage() {
               Synchroniser le tampon Zoho, lancer la due diligence, sélectionner puis envoyer au jeu.
             </p>
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-              <form action={synchroniserTamponAction}>
-                <button className="btn solid" type="submit">
-                  ↻ Synchroniser le tampon
-                </button>
-              </form>
+              <SyncButton label="↻ Synchroniser le tampon" />
               <a className="btn ghost" href="/affaires/tampon">
                 Tampon Zoho
               </a>

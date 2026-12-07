@@ -2,29 +2,16 @@ import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import BoHeader from "@/components/bo/BoHeader";
 import FicheDialog from "@/components/bo/FicheDialog";
-import { listAffaires } from "@/lib/data";
-import { synchroniserTamponAction } from "./actions";
+import SyncButton from "@/components/bo/SyncButton";
+import { derniereSynchro, listAffaires } from "@/lib/data";
 
-// BOA-2 : « Tampon Zoho » + bouton de synchro réel (brique A3).
-export default async function TamponPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ sync?: string; n?: string; msg?: string }>;
-}) {
+// BOA-2 : Liste 1 « Tampon Zoho ».
+export default async function TamponPage() {
   const session = await auth();
   if (!session) redirect("/login");
 
-  const sp = await searchParams;
   const affaires = await listAffaires();
-
-  let statut: { texte: string; classe: string } | null = null;
-  if (sp.sync === "ok") {
-    statut = { texte: `Synchro terminée : ${sp.n ?? 0} affaire(s) vue(s) dans Zoho.`, classe: "b-ok" };
-  } else if (sp.sync === "absent") {
-    statut = { texte: "Credentials Zoho absents du .env (ZOHO_CLIENT_ID / SECRET / REFRESH_TOKEN).", classe: "b-bad" };
-  } else if (sp.sync === "erreur") {
-    statut = { texte: `Échec synchro Zoho : ${sp.msg ?? "erreur inconnue"}`, classe: "b-bad" };
-  }
+  const synchro = await derniereSynchro();
 
   return (
     <>
@@ -34,25 +21,23 @@ export default async function TamponPage({
           Tampon Zoho{" "}
           <small>Deals balisés « Carbon-Stop », base commune SylvaGreen Conseils</small>
         </h1>
-        {statut && (
-          <p>
-            <span className={`badge ${statut.classe}`}>{statut.texte}</span>
-          </p>
-        )}
         <div className="card">
           <div className="toolbar">
-            <form action={synchroniserTamponAction}>
-              <button className="btn solid" type="submit">
-                ↻ Synchroniser
-              </button>
-            </form>
-            <span className="pill">{affaires.length} affaires en base</span>
+            <SyncButton />
+            <span className="pill">
+              {synchro
+                ? synchro.erreur
+                  ? `Dernière synchro : ${synchro.at} — ÉCHEC : ${synchro.erreur}`
+                  : `Dernière synchro : ${synchro.at} · ${synchro.totales ?? "?"} affaire(s) lue(s) dans Zoho : ${synchro.creees ?? 0} nouvelle(s), ${synchro.misesAJour ?? 0} mise(s) à jour, ${synchro.inchangees ?? 0} inchangée(s) · ${affaires.length} affaires`
+                : `Jamais synchronisée · ${affaires.length} affaires`}
+            </span>
           </div>
           <table>
             <thead>
               <tr>
                 <th>Affaire</th>
                 <th>Bénéficiaire</th>
+                <th>Financeur</th>
                 <th>Région</th>
                 <th>Étape Zoho</th>
                 <th>MAJ Zoho</th>
@@ -68,6 +53,7 @@ export default async function TamponPage({
                     <b>{a.name}</b>
                   </td>
                   <td>{a.beneficiary}</td>
+                  <td>{a.financeur}</td>
                   <td>{a.region}</td>
                   <td>{a.etape}</td>
                   <td>
