@@ -146,7 +146,21 @@ export default function DiligencePanel({
         />
         <span className="pill">Agent : agent-bénéficiaires · Sources : Zoho + Pappers /entreprise</span>
       </div>
-      <ProgressionAnalyse vue={live ?? analyse} libelleAgent={libelleAgent} />
+      {/* Écran propre quand plus RIEN n'est analysable : aucun historique
+          parasite (ancien échec, vieille note) ne reste affiché tant qu'aucune
+          affaire n'est sélectionnable. Le résultat d'une analyse qui vient de
+          finir (live) reste affiché jusqu'au changement d'écran ; le panneau
+          historique revient dès qu'une candidate réapparaît. */}
+      {aucune && !enVol && !live && !volServeur ? (
+        <div className="demo-note">
+          Toutes les affaires analysables ont été traitées : aucune affaire en attente
+          d'analyse. Le sélecteur se remplira à nouveau après une MAJ Zoho (nouvelle
+          affaire balisée « Carbon-Stop », ou affaire existante rendue obsolète par une
+          MAJ) puis un clic sur « Synchroniser ».
+        </div>
+      ) : (
+        <ProgressionAnalyse vue={live ?? analyse} libelleAgent={libelleAgent} />
+      )}
     </>
   );
 }

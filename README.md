@@ -83,7 +83,12 @@ cf. `.env.example`, jamais de vraies valeurs committées).
   rafraîchissement serveur, y compris pour une Nième affaire choisie
   manuellement), et une
   affaire analysée saine QUITTE le sélecteur (relance uniquement via MAJ Zoho
-  puis Synchroniser, qui la rend obsolète) ; nouvelle analyse bloquée pendant
+  puis Synchroniser, qui la rend obsolète) ; quand plus AUCUNE affaire n'est
+  sélectionnable, le sélecteur affiche « Aucune affaire à analyser » et le panneau
+  passe en état PROPRE « en attente d'une nouvelle affaire » : aucun ancien
+  historique (échec ou note d'une analyse passée) ne reste affiché tant qu'il
+  n'y a rien à analyser (le résultat d'une analyse qui vient de finir reste
+  affiché jusqu'au changement d'écran) ; nouvelle analyse bloquée pendant
   un vol (refus côté route API également).
   Env en plus : `PAPPERS_API_KEY` (dashboard pappers.fr ; ~31 crédits/affaire avec scoring,
   1 sans) + `MISTRAL_API_KEY` (console.mistral.ai, clé dédiée back-office) +
