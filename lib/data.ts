@@ -128,7 +128,7 @@ export async function listAudit(limit = 50): Promise<AuditView[]> {
     take: limit,
   });
   return rows.map((r) => ({
-    at: majLabel(r.at),
+    at: majLabel(r.at) ?? "",
     action: r.action,
     actor: r.actor,
     detail:
