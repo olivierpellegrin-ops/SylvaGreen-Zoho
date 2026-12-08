@@ -1,13 +1,10 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import BoHeader from "@/components/bo/BoHeader";
-import DiligenceButton from "@/components/bo/DiligenceButton";
 import AutoRefresh from "@/components/bo/AutoRefresh";
-import AffaireSelect from "@/components/bo/AffaireSelect";
-import ProgressionAnalyse from "@/components/bo/ProgressionAnalyse";
+import DiligencePanel from "@/components/bo/DiligencePanel";
 import { CRITERES } from "@/lib/diligence";
 import { derniereAnalyse, listAffaires } from "@/lib/data";
-import { lancerDiligence } from "@/lib/actions";
 
 // BOA-4 : lancement due diligence (agent-bénéficiaires + Pappers).
 export default async function DueDiligencePage() {
@@ -46,24 +43,18 @@ export default async function DueDiligencePage() {
           <small>agent-bénéficiaires + Pappers — 8 postes pondérés, note entière /20</small>
         </h1>
         <div className="card">
-          <form action={lancerDiligence}>
-            <div className="toolbar">
-              <AffaireSelect
-                value={candidates[0]?.id ?? ""}
-                options={candidates.map((a) => ({
-                  id: a.id,
-                  label: `${a.etat === "NOUVELLE" ? "🆕 " : a.obsolete ? "↻ obsolète — " : "↻ "}${a.name} — ${a.beneficiary}`,
-                }))}
-              />
-              <DiligenceButton disabled={aucune || enCours} />
-              <span className="pill">Agent : agent-bénéficiaires · Sources : Zoho + Pappers /entreprise</span>
-            </div>
-            <AutoRefresh actif={enCours} />
-            <ProgressionAnalyse
-              analyse={analyse}
-              libelleAgent={`Scoring des ${CRITERES.length} postes par l'agent`}
-            />
-          </form>
+          <AutoRefresh actif={enCours} />
+          <DiligencePanel
+            analyse={analyse}
+            options={candidates.map((a) => ({
+              id: a.id,
+              label: `${a.etat === "NOUVELLE" ? "🆕 " : a.obsolete ? "↻ obsolète — " : "↻ "}${a.name} — ${a.beneficiary}`,
+              nom: a.name,
+            }))}
+            aucune={aucune}
+            volServeur={enCours}
+            libelleAgent={`Scoring des ${CRITERES.length} postes par l'agent`}
+          />
           {ecartees.length > 0 && (
             <div className="demo-note">
               ⚠ {ecartees.length} affaire(s) écartée(s) de la due diligence :{" "}

@@ -1,17 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useFormStatus } from "react-dom";
-
-// Panneau de progression de la due diligence (écran BOA-4).
-// - AU CLIC (pending passe à vrai) : reset IMMÉDIAT côté client — pastille
-//   « analyse en cours », badges tous « En attente », barre à 0 qui pulse.
-//   Rien à attendre du serveur : le clic EST l'événement de reset.
-// - PENDANT LE VOL : sonde fetch() toutes les 2 s vers /api/analyse-en-cours
-//   (la ligne d'audit ANALYSE est mise à jour étape par étape côté serveur) :
-//   badges « Fait » et barre avancent en direct, SANS router.refresh (qui
-//   reste en file tant que l'action serveur est en vol).
-// - HORS VOL : rendu des données serveur (dernière analyse terminée).
+// Panneau d'affichage de la progression de la due diligence (écran BOA-4).
+// Composant de PRÉSENTATION pur : le parent (DiligencePanel) décide de la
+// vue à montrer — la ligne en vol sondée côté client pendant une analyse
+// (reset immédiat au clic, puis /api/analyse-en-cours toutes les 2 s), ou
+// la dernière analyse rendue par le serveur (hors vol). Plus AUCUNE
+// dépendance à l'état « pending » d'un <form> : le lancement passe par la
+// route API /api/lancer-analyse, la page n'est jamais gelée.
 
 export interface AnalyseVue {
   at: string;
@@ -26,14 +21,9 @@ export interface AnalyseVue {
   etape: string | null;
 }
 
-const ETAPES_VOL: Record<string, string> = {
-  zoho: "lecture Zoho",
-  pappers: "finances Pappers",
-  agent: "scoring agent",
-  rapport: "rédaction du rapport",
-};
-
-const ZERO: AnalyseVue = {
+// Reset au clic : pastille « analyse en cours », badges « En attente »,
+// barre à 0 qui pulse. L'affaire est posée par le parent dès le clic.
+export const ZERO: AnalyseVue = {
   at: "",
   affaire: null,
   note: null,
@@ -46,42 +36,20 @@ const ZERO: AnalyseVue = {
   etape: "zoho",
 };
 
+const ETAPES_VOL: Record<string, string> = {
+  zoho: "lecture Zoho",
+  pappers: "finances Pappers",
+  agent: "scoring agent",
+  rapport: "rédaction du rapport",
+};
+
 export default function ProgressionAnalyse({
-  analyse,
+  vue,
   libelleAgent,
 }: {
-  analyse: AnalyseVue | null;
+  vue: AnalyseVue | null;
   libelleAgent: string;
 }) {
-  const { pending } = useFormStatus();
-  const [live, setLive] = useState<AnalyseVue | null>(null);
-
-  useEffect(() => {
-    if (!pending) return;
-    // Reset immédiat au clic, puis sondage direct de la ligne d'audit.
-    setLive(ZERO);
-    let actif = true;
-    const sonde = async () => {
-      try {
-        const r = await fetch("/api/analyse-en-cours", { cache: "no-store" });
-        if (!r.ok || !actif) return;
-        const d = (await r.json()) as AnalyseVue;
-        // On n'écrase le reset QUE par une ligne réellement en vol.
-        if (actif && d && d.enCours) setLive(d);
-      } catch {
-        /* sonde tolérante : on réessaie au tick suivant */
-      }
-    };
-    sonde();
-    const timer = setInterval(sonde, 2000);
-    return () => {
-      actif = false;
-      clearInterval(timer);
-    };
-  }, [pending]);
-
-  const enVol = pending && live !== null;
-  const vue: AnalyseVue | null = enVol ? live : analyse;
   const echec = Boolean(vue?.erreur);
   const etapes = vue?.etapes ?? { zoho: null, pappers: null, agent: null, rapport: null };
   const faites =
@@ -90,7 +58,7 @@ export default function ProgressionAnalyse({
     (etapes.agent === "ok" ? 1 : 0) +
     (etapes.rapport === "ok" ? 1 : 0);
   const largeur = echec ? `${Math.max(faites, 1) * 25}%` : `${faites * 25}%`;
-  const enCours = Boolean(vue?.enCours) || enVol;
+  const enCours = Boolean(vue?.enCours);
 
   const badge = (v: string | null) => {
     if (v === "ok" || v?.startsWith("ok")) return <span className="badge b-ok">Fait</span>;

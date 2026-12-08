@@ -1,19 +1,24 @@
-"use client";
+// Bouton « Lancer l'analyse » avec état d'attente : pendant la due
+// diligence (Zoho + Pappers + agent Mistral, plusieurs dizaines de
+// secondes), le bouton passe en orange clignotant et se verrouille.
+// L'état « en cours » vient du parent (DiligencePanel) : le lancement ne
+// passe plus par un <form action>, plus de useFormStatus.
 
-import { useFormStatus } from "react-dom";
-
-// Bouton « Lancer l'analyse » avec état d'attente (même pattern que SyncButton) :
-// pendant la due diligence (Zoho + Pappers + agent Mistral, plusieurs dizaines
-// de secondes), le bouton passe en orange clignotant et se verrouille ; l'action
-// serveur rafraîchit la page dès que le rapport est stocké.
-
-export default function DiligenceButton({ disabled = false }: { disabled?: boolean }) {
-  const { pending } = useFormStatus();
+export default function DiligenceButton({
+  pending = false,
+  disabled = false,
+  onClick,
+}: {
+  pending?: boolean;
+  disabled?: boolean;
+  onClick?: () => void;
+}) {
   return (
     <button
-      type="submit"
+      type="button"
       className={pending ? "btn solid sync-busy" : "btn solid"}
       disabled={pending || disabled}
+      onClick={onClick}
     >
       {pending ? "⟳ Analyse en cours…" : "▶ Lancer l'analyse"}
     </button>

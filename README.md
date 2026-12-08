@@ -64,17 +64,19 @@ cf. `.env.example`, jamais de vraies valeurs committées).
   crédits sont épuisés (`lib/pappers.ts`) ; lecture du compte Zoho bénéficiaire
   (`chercherCompte` : SIREN champ SIRET + région Billing_State) ; stockage `DueDiligence`
   + passage ANALYSEE + région/SIREN écrits sur l'affaire ; écran BOA-4 : sélecteur
-  d'affaires + bouton avec état d'attente + progression EN DIRECT : AU CLIC
-  le panneau se remet à zéro immédiatement côté client (ProgressionAnalyse :
+  d'affaires + bouton avec état d'attente + progression EN DIRECT : le
+  lancement passe par la route API /api/lancer-analyse (PLUS de <form
+  action> : une action serveur en vol figeait la page) ; AU CLIC le panneau
+  se remet à zéro immédiatement côté client (setState direct dans le clic :
   badges « En attente », barre à 0 qui pulse), puis une sonde fetch() toutes
   les 2 s vers /api/analyse-en-cours lit la ligne AuditLog ANALYSE mise à jour
   étape par étape (Zoho, Pappers, agent, rapport) — les badges et la barre
-  avancent en direct SANS dépendre du rendu serveur (un router.refresh émis
-  pendant une action en vol reste en file) ; AutoRefresh ne sert qu'au
+  avancent en direct SANS dépendre du rendu serveur, et à la fin (ligne close)
+  le client rafraîchit lui-même les listes ; AutoRefresh ne sert qu'au
   rechargement de page pendant un vol ; le sélecteur est contrôlé
   (AffaireSelect) et suit la tête des candidats : après une analyse il pointe
   l'affaire SUIVANTE, jamais l'affaire déjà analysée ; nouvelle analyse
-  bloquée pendant un vol.
+  bloquée pendant un vol (refus côté route API également).
   Env en plus : `PAPPERS_API_KEY` (dashboard pappers.fr ; ~31 crédits/affaire avec scoring,
   1 sans) + `MISTRAL_API_KEY` (console.mistral.ai, clé dédiée back-office) +
   `MISTRAL_MODEL` optionnel (défaut mistral-large-latest).
