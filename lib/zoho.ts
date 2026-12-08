@@ -42,7 +42,7 @@ export interface DealTampon {
 interface DealBrut {
   id: string;
   Deal_Name?: string | null;
-  Account_Name?: { name?: string | null } | null;
+  Account_Name?: { id?: string | null; name?: string | null } | null;
   Stage?: string | null;
   Type_de_produit?: string | null;
   Prix_d_acquisition_HT?: number | string | null;
