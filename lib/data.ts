@@ -147,6 +147,8 @@ export interface AnalyseRecente {
   modele: string | null;
   etapes: { zoho: string | null; pappers: string | null; agent: string | null; rapport: string | null };
   erreur: string | null;
+  enCours: boolean; // une analyse est en vol (ligne d'audit non close, < 3 min)
+  etape: string | null; // étape en cours : zoho / pappers / agent / rapport
 }
 
 export async function derniereAnalyse(): Promise<AnalyseRecente | null> {
@@ -171,5 +173,7 @@ export async function derniereAnalyse(): Promise<AnalyseRecente | null> {
       rapport: txt(meta.rapport),
     },
     erreur: txt(meta.erreur),
+    enCours: Date.now() - log.at.getTime() < 180_000 && meta.enCours === true,
+    etape: txt(meta.etape),
   };
 }

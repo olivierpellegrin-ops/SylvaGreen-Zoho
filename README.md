@@ -57,7 +57,10 @@ cf. `.env.example`, jamais de vraies valeurs committées).
   crédits sont épuisés (`lib/pappers.ts`) ; lecture du compte Zoho bénéficiaire
   (`chercherCompte` : SIREN champ SIRET + région Billing_State) ; stockage `DueDiligence`
   + passage ANALYSEE + région/SIREN écrits sur l'affaire ; écran BOA-4 : sélecteur
-  d'affaires + bouton avec état d'attente + progression réelle (AuditLog ANALYSE).
+  d'affaires + bouton avec état d'attente + progression EN DIRECT : la ligne
+  AuditLog ANALYSE est créée au départ puis mise à jour étape par étape (Zoho,
+  Pappers, agent, rapport), la page se rafraîchit automatiquement tant que
+  l'analyse est en vol (AutoRefresh) ; nouvelle analyse bloquée pendant un vol.
   Env en plus : `PAPPERS_API_KEY` (dashboard pappers.fr ; ~31 crédits/affaire avec scoring,
   1 sans) + `MISTRAL_API_KEY` (console.mistral.ai, clé dédiée back-office) +
   `MISTRAL_MODEL` optionnel (défaut mistral-large-latest).

@@ -121,7 +121,26 @@ export async function lancerDiligence(formData: FormData): Promise<void> {
   const affaire = await prisma.affaire.findUnique({ where: { id: affaireId } });
   if (!affaire) throw new Error("Affaire introuvable — synchroniser le tampon puis réessayer.");
 
-  let meta: Record<string, unknown> = { affaire: affaire.name };
+  // Journal de progression : UNE ligne ANALYSE créée au départ et mise à jour
+  // étape par étape pendant le vol — l'écran BOA-4 se rafraîchit en direct
+  // (AutoRefresh) tant que la ligne porte enCours: true (garde < 3 min).
+  const journal = await prisma.auditLog.create({
+    data: {
+      action: "ANALYSE",
+      actor: "agent-bénéficiaires",
+      meta: JSON.parse(
+        JSON.stringify({ affaire: affaire.name, enCours: true, etape: "zoho" })
+      ),
+    },
+  });
+  let meta: Record<string, unknown> = { affaire: affaire.name, enCours: true, etape: "zoho" };
+  const avancer = async (m: Record<string, unknown>) => {
+    meta = { ...meta, ...m };
+    await prisma.auditLog.update({
+      where: { id: journal.id },
+      data: { meta: JSON.parse(JSON.stringify(meta)) },
+    });
+  };
   try {
     // 1) Compte bénéficiaire Zoho : SIREN + région.
     const compte = await chercherCompte(affaire.beneficiary);
@@ -135,13 +154,13 @@ export async function lancerDiligence(formData: FormData): Promise<void> {
         `SIREN absent du compte Zoho « ${compte.nom} » (champ SIRET) : renseigner la fiche du bénéficiaire.`
       );
     }
-    meta.zoho = "ok";
-    meta.siren = compte.siren;
-    meta.region = compte.region;
+    await avancer({ etape: "pappers", zoho: "ok", siren: compte.siren, region: compte.region });
 
     // 2) Fiche Pappers (scoring en repli si les crédits sont épuisés).
     const pappers = await ficheDiligence(compte.siren);
-    meta.pappers = pappers.scoringStatut === "ok" ? "ok" : "ok sans scoring (crédits Pappers)";
+    const pappersOk =
+      pappers.scoringStatut === "ok" ? "ok" : "ok sans scoring (crédits Pappers)";
+    await avancer({ etape: "agent", pappers: pappersOk });
 
     // 3) Poids des 8 postes : snapshot au moment de l'analyse.
     const cfg = await prisma.criteriaConfig.findFirst();
@@ -197,7 +216,7 @@ export async function lancerDiligence(formData: FormData): Promise<void> {
         scoringStatut: pappers.scoringStatut,
       },
     }, poids);
-    meta.agent = "ok";
+    await avancer({ etape: "rapport", agent: "ok" });
 
     // 5) Persistance : rapport + note + état plateforme.
     await prisma.dueDiligence.create({
@@ -217,16 +236,41 @@ export async function lancerDiligence(formData: FormData): Promise<void> {
         region: compte.region ?? pappers.region ?? affaire.region,
       },
     });
-    meta.rapport = "ok";
-    meta.note = resultat.note;
-    meta.modele = resultat.modele;
+    // Bilan final : la ligne d'audit est close (plus de enCours), avec la note.
+    await prisma.auditLog.update({
+      where: { id: journal.id },
+      data: {
+        meta: JSON.parse(
+          JSON.stringify({
+            affaire: affaire.name,
+            zoho: "ok",
+            pappers: pappersOk,
+            agent: "ok",
+            rapport: "ok",
+            siren: compte.siren,
+            region: compte.region,
+            note: resultat.note,
+            modele: resultat.modele,
+          })
+        ),
+      },
+    });
   } catch (e) {
-    meta.erreur = e instanceof Error ? e.message : String(e);
+    // Échec : la ligne d'audit est close avec l'erreur et les étapes atteintes.
+    await prisma.auditLog.update({
+      where: { id: journal.id },
+      data: {
+        meta: JSON.parse(
+          JSON.stringify({
+            ...meta,
+            enCours: false,
+            etape: null,
+            erreur: e instanceof Error ? e.message : String(e),
+          })
+        ),
+      },
+    });
   }
-
-  await prisma.auditLog.create({
-    data: { action: "ANALYSE", actor: "agent-bénéficiaires", meta: JSON.parse(JSON.stringify(meta)) },
-  });
 
   revalidatePath("/affaires");
   revalidatePath("/affaires/tampon");

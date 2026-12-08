@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import BoHeader from "@/components/bo/BoHeader";
 import DiligenceButton from "@/components/bo/DiligenceButton";
+import AutoRefresh from "@/components/bo/AutoRefresh";
 import { CRITERES } from "@/lib/diligence";
 import { derniereAnalyse, listAffaires } from "@/lib/data";
 import { lancerDiligence } from "@/lib/actions";
@@ -32,6 +33,13 @@ export default async function DueDiligencePage() {
   };
   const etapes = analyse?.etapes ?? { zoho: null, pappers: null, agent: null, rapport: null };
   const echec = Boolean(analyse?.erreur);
+  const enCours = Boolean(analyse?.enCours);
+  const ETAPES_VOL: Record<string, string> = {
+    zoho: "lecture Zoho",
+    pappers: "finances Pappers",
+    agent: "scoring agent",
+    rapport: "rédaction du rapport",
+  };
   const faites =
     (etapes.zoho?.startsWith("ok") ? 1 : 0) +
     (etapes.pappers?.startsWith("ok") ? 1 : 0) +
@@ -43,6 +51,7 @@ export default async function DueDiligencePage() {
     <>
       <BoHeader who={session.user?.name ?? "Administrateur"} />
       <div className="bo-frame">
+        <AutoRefresh actif={enCours} />
         <h1>
           Due diligence IA{" "}
           <small>agent-bénéficiaires + Pappers — 8 postes pondérés, note entière /20</small>
@@ -58,21 +67,28 @@ export default async function DueDiligencePage() {
                 </option>
               ))}
             </select>
-            <DiligenceButton disabled={aucune} />
+            <DiligenceButton disabled={aucune || enCours} />
             <span className="pill">Agent : agent-bénéficiaires · Sources : Zoho + Pappers /entreprise</span>
           </form>
           <div className="toolbar" style={{ marginTop: 10 }}>
             <span className="pill">
               {analyse
-                ? echec
-                  ? `Dernière analyse : ${analyse.at} — ${analyse.affaire} — ÉCHEC : ${analyse.erreur}`
-                  : `Dernière analyse : ${analyse.at} — ${analyse.affaire} — note ${analyse.note}/20 · SIREN ${analyse.siren} · ${analyse.region} · modèle ${analyse.modele}`
+                ? enCours
+                  ? `⟳ Analyse en cours — ${analyse.affaire} — étape : ${ETAPES_VOL[analyse.etape ?? ""] ?? "…"} — démarrée à ${analyse.at}`
+                  : echec
+                    ? `Dernière analyse : ${analyse.at} — ${analyse.affaire} — ÉCHEC : ${analyse.erreur}`
+                    : `Dernière analyse : ${analyse.at} — ${analyse.affaire} — note ${analyse.note}/20 · SIREN ${analyse.siren} · ${analyse.region} · modèle ${analyse.modele}`
                 : "Aucune analyse lancée pour l'instant"}
             </span>
           </div>
           <h2 style={{ marginTop: 8 }}>Progression</h2>
           <div className="bar" style={{ height: 14, marginBottom: 10 }}>
-            <i style={{ width: largeur }} />
+            <i
+              style={{
+                width: largeur,
+                ...(enCours ? { animation: "sync-blink 1.1s infinite" } : {}),
+              }}
+            />
           </div>
           <table>
             <thead>
