@@ -450,3 +450,108 @@ export async function envoyerAuJeu(): Promise<void> {
   revalidatePath("/affaires/a-simuler");
   revalidatePath("/affaires/envoi");
 }
+
+// ---------------------------------------------------------------------------
+// Brique A6 — critères modulables (poids des 8 postes, total FIGÉ à 20,
+// arbitrage Olivier 08/12) et archivage motivé (jamais une ENVOYEE).
+// Journalisées AuditLog CRITERES / ARCHIVAGE, succès comme échec.
+
+export async function enregistrerPoids(formData: FormData): Promise<void> {
+  const session = await auth();
+  if (!session) throw new Error("Session expirée : reconnectez-vous.");
+  const actor = session.user?.name ?? "administrateur";
+
+  // Durcissement : validation STRICTE côté serveur (le contrôle client du
+  // PoidsForm n'est qu'un confort, jamais une garantie).
+  const poids: number[] = [];
+  for (let i = 0; i < 8; i++) {
+    const brut = String(formData.get(`poids_${i}`) ?? "").trim();
+    const v = Number(brut);
+    if (!/^\d+$/.test(brut) || !Number.isFinite(v) || v < 0 || v > 6) {
+      throw new Error(
+        `Poids n°${i + 1} invalide (« ${brut} ») : chaque poids est un entier de 0 à 6.`
+      );
+    }
+    poids.push(v);
+  }
+  const total = poids.reduce((s, v) => s + v, 0);
+  if (total !== 20) {
+    throw new Error(
+      `Le total des 8 poids doit être 20 (note entière /20 du jeu) : total reçu ${total}.`
+    );
+  }
+  const cfg = await prisma.criteriaConfig.findFirst();
+  const anciens =
+    cfg && Array.isArray(cfg.weights) ? (cfg.weights as number[]) : null;
+  if (cfg) {
+    await prisma.criteriaConfig.update({
+      where: { id: cfg.id },
+      data: { weights: JSON.parse(JSON.stringify(poids)) },
+    });
+  } else {
+    await prisma.criteriaConfig.create({
+      data: { weights: JSON.parse(JSON.stringify(poids)) },
+    });
+  }
+  await prisma.auditLog.create({
+    data: {
+      action: "CRITERES",
+      actor,
+      meta: JSON.parse(JSON.stringify({ anciens, poids, total })),
+    },
+  });
+  revalidatePath("/affaires/criteres");
+  revalidatePath("/affaires/due-diligence");
+}
+
+export async function archiverAffaire(formData: FormData): Promise<void> {
+  const session = await auth();
+  if (!session) throw new Error("Session expirée : reconnectez-vous.");
+  const actor = session.user?.name ?? "administrateur";
+
+  const affaireId = String(formData.get("affaireId") ?? "");
+  const raison = String(formData.get("raison") ?? "").trim();
+  try {
+    const affaire = await prisma.affaire.findUnique({ where: { id: affaireId } });
+    if (!affaire) throw new Error("Affaire introuvable — rafraîchir la page puis réessayer.");
+    if (!raison) throw new Error("Motif d'archivage obligatoire : indiquer la raison.");
+    if (affaire.status === "ENVOYEE") {
+      throw new Error(
+        "Une affaire envoyée au jeu ne peut pas être archivée : elle reste au jeu."
+      );
+    }
+    if (affaire.status === "ARCHIVEE") throw new Error("Affaire déjà archivée.");
+    await prisma.affaire.update({
+      where: { id: affaire.id },
+      data: {
+        status: "ARCHIVEE",
+        archivedAt: new Date(),
+        archiveReason: raison,
+      },
+    });
+    await prisma.auditLog.create({
+      data: {
+        action: "ARCHIVAGE",
+        actor,
+        meta: JSON.parse(
+          JSON.stringify({ affaire: affaire.name, zohoDealId: affaire.zohoDealId, raison })
+        ),
+      },
+    });
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    await prisma.auditLog.create({
+      data: {
+        action: "ARCHIVAGE",
+        actor,
+        meta: JSON.parse(JSON.stringify({ affaire: affaireId, erreur: message })),
+      },
+    });
+    throw new Error(message);
+  }
+
+  revalidatePath("/affaires");
+  revalidatePath("/affaires/tampon");
+  revalidatePath("/affaires/notees");
+  revalidatePath("/affaires/a-simuler");
+}

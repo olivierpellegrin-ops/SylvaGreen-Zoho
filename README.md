@@ -107,5 +107,19 @@ cf. `.env.example`, jamais de vraies valeurs committées).
   inconnus = null, complétés côté jeu). Journalisation AuditLog `SELECTION` et `ENVOI_JEU`,
   succès comme échec. Aucune dépendance, aucun changement de schéma :
   `git pull` + `npm run dev`.
-- A6 : critères modulables + durcissement
-- A7 : dataset démo (Lesbats, BGI, Gonnachon)
+- **A6 FAITE** : critères modulables + durcissement — écran Critères & administration réel :
+  formulaire des 8 poids (PoidsForm, composant client : total en DIRECT, bouton bloqué tant
+  que le total ne fait pas 20, chaque poids entier 0..6), action serveur enregistrerPoids
+  (validation stricte serveur + upsert CriteriaConfig + AuditLog CRITERES). Arbitrages
+  Olivier 08/12 : total FIGÉ à 20 (note /20 contractuelle du jeu), PAS de recalcul
+  automatique des notes existantes (chaque analyse garde son snapshot criteriaSet, le
+  bouton Recalculer est supprimé). Journal d'audit RÉEL (50 dernières actions AuditLog :
+  horodatage, action, acteur, détail du meta). Archivage motivé dans la fiche affaire
+  BOA-3 (pop-up du tampon) : « Archiver (motif requis) » ouvre un formulaire à motif
+  OBLIGATOIRE, action archiverAffaire (status ARCHIVEE + archivedAt + archiveReason +
+  AuditLog ARCHIVAGE ; une ENVOYEE n'est JAMAIS archivable, l'affaire disparaît des
+  listes sans être supprimée) ; « Sélectionner pour simulation » de la fiche est aussi
+  branché (même action et mêmes garde-fous que l'écran notées).
+  ⚠ Après `git pull` : `npm run db:push` requis (nouvelle valeur d'énum AuditAction : CRITERES).
+- A7 : OBSOLÈTE — le dataset démo (Lesbats, BGI, Gonnachon) a été remplacé par les données
+  réelles : LES-001 et BGI-001 sont des affaires Zoho réelles, Gonnachon supprimée du seed.

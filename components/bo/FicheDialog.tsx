@@ -1,12 +1,17 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import type { AffaireView } from "@/lib/data";
+import { archiverAffaire, selectionnerAffaire } from "@/lib/actions";
 
 // BOA-3 : fiche affaire en pop-up EXCLUSIF (fermeture obligatoire pour
 // réaccéder au back-office), dialog natif HTML comme en maquette.
+// Brique A6 : « Sélectionner pour simulation » et « Archiver (motif requis) »
+// sont de VRAIES actions serveur (selectionnerAffaire / archiverAffaire) ;
+// l'archivage exige un motif, une ENVOYEE n'est jamais archivable.
 export default function FicheDialog({ affaire }: { affaire: AffaireView }) {
   const dlg = useRef<HTMLDialogElement>(null);
+  const [archivage, setArchivage] = useState(false);
   return (
     <>
       <button className="btn tiny ghost" onClick={() => dlg.current?.showModal()}>
@@ -114,16 +119,39 @@ export default function FicheDialog({ affaire }: { affaire: AffaireView }) {
             </div>
           </div>
           <div style={{ display: "flex", gap: 10, marginTop: 14, flexWrap: "wrap" }}>
-            <button className="btn solid" onClick={() => dlg.current?.close()}>
-              Sélectionner pour simulation
-            </button>
-            <button className="btn ghost" onClick={() => dlg.current?.close()}>
-              Archiver (motif requis)
-            </button>
+            <form action={selectionnerAffaire}>
+              <input type="hidden" name="affaireId" value={affaire.id} />
+              <button type="submit" className="btn solid">
+                Sélectionner pour simulation
+              </button>
+            </form>
+            {affaire.etat === "ENVOYEE" ? (
+              <span className="pill">Envoyée au jeu : non archivable</span>
+            ) : (
+              <button className="btn ghost" onClick={() => setArchivage((v) => !v)}>
+                Archiver (motif requis)
+              </button>
+            )}
             <button className="btn ghost" onClick={() => dlg.current?.close()}>
               Fermer
             </button>
           </div>
+          {archivage && affaire.etat !== "ENVOYEE" && (
+            <form
+              action={archiverAffaire}
+              style={{ display: "flex", gap: 10, marginTop: 10, flexWrap: "wrap" }}
+            >
+              <input type="hidden" name="affaireId" value={affaire.id} />
+              <input
+                name="raison"
+                placeholder="Motif de l'archivage (obligatoire)"
+                style={{ flex: 1, minWidth: 220 }}
+              />
+              <button type="submit" className="btn ghost">
+                Confirmer l&apos;archivage
+              </button>
+            </form>
+          )}
         </div>
       </dialog>
     </>

@@ -114,6 +114,30 @@ export async function poidsCourants(): Promise<number[]> {
   return [4, 3, 2, 2, 2, 2, 2, 3];
 }
 
+// Brique A6 — journal d'audit (BOA-8) : dernières actions réelles.
+export interface AuditView {
+  at: string;
+  action: string;
+  actor: string;
+  detail: string;
+}
+
+export async function listAudit(limit = 50): Promise<AuditView[]> {
+  const rows = await prisma.auditLog.findMany({
+    orderBy: { at: "desc" },
+    take: limit,
+  });
+  return rows.map((r) => ({
+    at: majLabel(r.at),
+    action: r.action,
+    actor: r.actor,
+    detail:
+      r.meta === null || r.meta === undefined
+        ? ""
+        : JSON.stringify(r.meta).slice(0, 160),
+  }));
+}
+
 // Brique A3 — dernière synchro du tampon (AuditLog SYNC_TAMPON).
 export interface SynchroTampon {
   at: string;

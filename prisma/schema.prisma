@@ -23,6 +23,7 @@ enum AuditAction {
   SELECTION
   ENVOI_JEU
   ARCHIVAGE
+  CRITERES
 }
 
 model Affaire {
