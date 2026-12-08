@@ -40,12 +40,14 @@ export default function DiligencePanel({
   const montee = useRef(true);
   const verrou = useRef(false);
 
-  // Le sélecteur suit la TÊTE des candidats à chaque rafraîchissement serveur
-  // (la prochaine affaire à analyser) ; un choix manuel reste valable tant
-  // que la tête ne bouge pas.
+  // Le sélecteur suit la TÊTE des candidats à chaque rafraîchissement
+  // serveur (la prochaine affaire à analyser), SANS écraser un choix
+  // manuel encore valide : si le choix courant n'existe plus dans la liste
+  // (affaire traitée qui quitte le sélecteur, affaire devenue incomplète),
+  // on retombe sur la tête.
   useEffect(() => {
-    setChoix(tete);
-  }, [tete]);
+    setChoix((c) => (options.some((o) => o.id === c) ? c : tete));
+  }, [tete, options]);
 
   useEffect(() => {
     montee.current = true;
@@ -71,13 +73,15 @@ export default function DiligencePanel({
       verrou.current = false;
       setEnVol(false);
       setLive(vue);
-      // Le sélecteur avance IMMÉDIATEMENT à l'affaire suivante, sans
-      // attendre le rafraîchissement serveur (plusieurs secondes en dev) :
-      // l'affaire traitée est la tête des candidats, la suivante est donc
-      // simplement l'option d'après dans la liste actuelle. Le
-      // rafraîchissement qui suit confirme ce choix (l'affaire traitée
-      // saine quitte les candidats, la tête devient la suivante).
-      setChoix(options.find((o) => o.id !== choix)?.id ?? "");
+      // Le sélecteur avance IMMÉDIATEMENT à l'affaire suivante DANS LA
+      // LISTE, sans attendre le rafraîchissement serveur (plusieurs
+      // secondes en dev) : c'est l'option d'APRÈS celle qui vient d'être
+      // traitée, pas la tête — on peut traiter une Nième affaire choisie
+      // manuellement, la suivante dans l'ordre reste la bonne. Si la
+      // traitée était la dernière, le choix devient vide et l'effet de
+      // liste retombera sur la tête au rafraîchissement.
+      const indice = options.findIndex((o) => o.id === choix);
+      setChoix(indice >= 0 ? options[indice + 1]?.id ?? "" : "");
       router.refresh();
     };
 

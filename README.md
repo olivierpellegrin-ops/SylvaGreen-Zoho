@@ -78,8 +78,10 @@ cf. `.env.example`, jamais de vraies valeurs committées).
   le client rafraîchit lui-même les listes ; AutoRefresh ne sert qu'au
   rechargement de page pendant un vol ; le sélecteur est contrôlé
   (AffaireSelect) et suit la tête des candidats : à la fin d'une analyse il
-  pointe IMMÉDIATEMENT l'affaire suivante (avance optimiste dès la fermeture
-  de la ligne d'audit, sans attendre le rafraîchissement serveur), et une
+  pointe IMMÉDIATEMENT l'affaire suivante DANS L'ORDRE DE LA LISTE (avance
+  optimiste dès la fermeture de la ligne d'audit, sans attendre le
+  rafraîchissement serveur, y compris pour une Nième affaire choisie
+  manuellement), et une
   affaire analysée saine QUITTE le sélecteur (relance uniquement via MAJ Zoho
   puis Synchroniser, qui la rend obsolète) ; nouvelle analyse bloquée pendant
   un vol (refus côté route API également).
