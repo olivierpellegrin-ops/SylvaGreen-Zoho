@@ -25,6 +25,7 @@ export default async function ASimulerPage() {
             <thead>
               <tr>
                 <th>Affaire</th>
+                <th>Bénéficiaire</th>
                 <th>Note</th>
                 <th>Région</th>
                 <th>Statut</th>
@@ -37,6 +38,7 @@ export default async function ASimulerPage() {
                   <td>
                     <b>{a.name}</b>
                   </td>
+                  <td>{a.beneficiary}</td>
                   <td>
                     <span className="note">{a.note}</span>
                   </td>
