@@ -115,6 +115,34 @@ RÉPONSE : réponds UNIQUEMENT un objet JSON (aucun texte autour) de la forme ex
 {"postes":[{"nom":"<intitulé exact du poste>","score":<entier 0..poids>,"max":<poids>,"argument":"<2-3 phrases>"}, ... 8 postes dans l'ordre],"note":<somme entière>,"synthese":"<3-4 phrases de lecture d'ensemble>"}`;
 }
 
+// Le champ message.content de l'API Mistral n'est PAS toujours une chaîne :
+// selon le modèle, c'est un TABLEAU de morceaux ({"type":"thinking",...} puis
+// {"type":"text","text":...}). On aplatit en ne gardant que les parties texte.
+function aplatirContenu(brut: unknown): string {
+  if (typeof brut === "string") return brut;
+  if (Array.isArray(brut)) {
+    return brut
+      .map((part) => {
+        if (typeof part === "string") return part;
+        if (
+          part &&
+          typeof part === "object" &&
+          typeof (part as { text?: unknown }).text === "string"
+        )
+          return (part as { text: string }).text;
+        return "";
+      })
+      .join("");
+  }
+  if (
+    brut &&
+    typeof brut === "object" &&
+    typeof (brut as { text?: unknown }).text === "string"
+  )
+    return (brut as { text: string }).text;
+  return brut == null ? "" : String(brut);
+}
+
 function extraireJson(texte: string): unknown {
   const t = texte.trim().replace(/^```(json)?/i, "").replace(/```$/, "");
   try {
@@ -169,9 +197,9 @@ export async function noterDiligence(
     );
   }
   const b = (await res.json()) as {
-    choices?: { message?: { content?: string } }[];
+    choices?: { message?: { content?: unknown } }[];
   };
-  const contenu = b.choices?.[0]?.message?.content ?? "";
+  const contenu = aplatirContenu(b.choices?.[0]?.message?.content);
   const brut = extraireJson(contenu) as {
     postes?: { nom?: unknown; score?: unknown; argument?: unknown }[];
     note?: unknown;
