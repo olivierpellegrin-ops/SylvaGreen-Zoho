@@ -2,24 +2,30 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { useFormStatus } from "react-dom";
 
-// Rafraîchit la page tant qu'une analyse est en vol (audit ANALYSE non
-// close) : la progression Zoho → Pappers → agent → rapport apparaît en
-// direct sur l'écran BOA-4. S'arrête toute seule dès que la ligne d'audit
-// est close (l'action serveur rafraîchit aussi la page à la fin).
+// À placer DANS le <form> de l'écran BOA-4 : tant que l'action serveur est
+// en vol (pending, vrai DÈS le clic, sans attendre un rendu serveur) ou
+// qu'une analyse est signalée en vol par le serveur (actif : couvre un
+// rechargement de la page pendant une analyse), la page se rafraîchit
+// toutes les 3 s — la progression Zoho → Pappers → agent → rapport
+// apparaît en direct. S'arrête seule dès que le vol est terminé (l'action
+// serveur rafraîchit aussi la page à la fin).
 
 export default function AutoRefresh({
-  actif,
+  actif = false,
   intervalMs = 3000,
 }: {
-  actif: boolean;
+  actif?: boolean;
   intervalMs?: number;
 }) {
+  const { pending } = useFormStatus();
   const router = useRouter();
+  const vol = pending || actif;
   useEffect(() => {
-    if (!actif) return;
+    if (!vol) return;
     const timer = setInterval(() => router.refresh(), intervalMs);
     return () => clearInterval(timer);
-  }, [actif, intervalMs, router]);
+  }, [vol, intervalMs, router]);
   return null;
 }

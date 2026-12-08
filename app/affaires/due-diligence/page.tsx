@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth";
 import BoHeader from "@/components/bo/BoHeader";
 import DiligenceButton from "@/components/bo/DiligenceButton";
 import AutoRefresh from "@/components/bo/AutoRefresh";
+import AffaireSelect from "@/components/bo/AffaireSelect";
 import { CRITERES } from "@/lib/diligence";
 import { derniereAnalyse, listAffaires } from "@/lib/data";
 import { lancerDiligence } from "@/lib/actions";
@@ -51,22 +52,20 @@ export default async function DueDiligencePage() {
     <>
       <BoHeader who={session.user?.name ?? "Administrateur"} />
       <div className="bo-frame">
-        <AutoRefresh actif={enCours} />
         <h1>
           Due diligence IA{" "}
           <small>agent-bénéficiaires + Pappers — 8 postes pondérés, note entière /20</small>
         </h1>
         <div className="card">
           <form action={lancerDiligence} className="toolbar">
-            <select name="affaireId" defaultValue={candidates[0]?.id ?? ""} style={{ maxWidth: 360 }}>
-              {aucune && <option value="">Aucune affaire à analyser</option>}
-              {candidates.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.etat === "NOUVELLE" ? "🆕 " : a.obsolete ? "↻ obsolète — " : "↻ "}
-                  {a.name} — {a.beneficiary}
-                </option>
-              ))}
-            </select>
+            <AutoRefresh actif={enCours} />
+            <AffaireSelect
+              value={candidates[0]?.id ?? ""}
+              options={candidates.map((a) => ({
+                id: a.id,
+                label: `${a.etat === "NOUVELLE" ? "🆕 " : a.obsolete ? "↻ obsolète — " : "↻ "}${a.name} — ${a.beneficiary}`,
+              }))}
+            />
             <DiligenceButton disabled={aucune || enCours} />
             <span className="pill">Agent : agent-bénéficiaires · Sources : Zoho + Pappers /entreprise</span>
           </form>
