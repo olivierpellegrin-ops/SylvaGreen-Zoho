@@ -186,7 +186,7 @@ export async function noterDiligence(
   let erreur: unknown = null;
   for (let essai = 0; essai < 2; essai++) {
     try {
-      return await appelAgent(d, poids, modele);
+      return await appelAgent(d, poids, key, modele);
     } catch (e) {
       erreur = e;
     }
@@ -197,6 +197,7 @@ export async function noterDiligence(
 async function appelAgent(
   d: DossierDiligence,
   poids: number[],
+  key: string,
   modele: string
 ): Promise<ResultatDiligence> {
   const res = await fetch(MISTRAL_API, {
