@@ -26,6 +26,7 @@ export default async function NoteesPage() {
               <tr>
                 <th>#</th>
                 <th>Affaire</th>
+                <th>Bénéficiaire</th>
                 <th>Région</th>
                 <th>Note</th>
                 <th>État</th>
@@ -40,6 +41,7 @@ export default async function NoteesPage() {
                   <td>
                     <b>{a.name}</b> {a.obsolete && <span className="badge b-upd">obsolète</span>}
                   </td>
+                  <td>{a.beneficiary}</td>
                   <td>{a.region}</td>
                   <td>{a.note !== null ? <span className="note">{a.note}</span> : "—"}</td>
                   <td>
