@@ -24,6 +24,7 @@ export async function synchroniserTampon(): Promise<void> {
     creees?: number;
     misesAJour?: number;
     inchangees?: number;
+    incompletes?: number;
     erreur?: string;
   };
   let meta: MetaSynchro = {};
@@ -43,6 +44,7 @@ export async function synchroniserTampon(): Promise<void> {
             name: d.name,
             beneficiary: d.beneficiary,
             region: d.region,
+            siren: d.siren,
             etape: d.etape,
             produit: d.produit,
             amountCents: d.amountCents,
@@ -59,6 +61,7 @@ export async function synchroniserTampon(): Promise<void> {
         existante.name !== d.name ||
         existante.beneficiary !== d.beneficiary ||
         existante.region !== d.region ||
+        existante.siren !== d.siren ||
         existante.etape !== d.etape ||
         existante.produit !== d.produit ||
         existante.amountCents !== d.amountCents ||
@@ -75,6 +78,7 @@ export async function synchroniserTampon(): Promise<void> {
           name: d.name,
           beneficiary: d.beneficiary,
           region: d.region,
+          siren: d.siren,
           etape: d.etape,
           produit: d.produit,
           amountCents: d.amountCents,
@@ -87,7 +91,16 @@ export async function synchroniserTampon(): Promise<void> {
       });
       misesAJour++;
     }
-    meta = { totales: deals.length, creees, misesAJour, inchangees };
+    // Contrôle de complétude (A3-bis) : une affaire sans SIREN ou sans région
+    // est incomplète — badge dans le tampon, écartée du sélecteur de due
+    // diligence. Décompte affiché dans la pastille de synchro.
+    const incompletes = await prisma.affaire.count({
+      where: {
+        status: { not: "ARCHIVEE" },
+        OR: [{ siren: null }, { region: null }],
+      },
+    });
+    meta = { totales: deals.length, creees, misesAJour, inchangees, incompletes };
   } catch (e) {
     meta = { erreur: e instanceof Error ? e.message : String(e) };
   }

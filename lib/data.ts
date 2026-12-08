@@ -22,6 +22,8 @@ export interface AffaireView {
   tri: string;
   description: string;
   postes: PosteScore[] | null;
+  incomplete: boolean;
+  manquants: string[];
 }
 
 function majLabel(d: Date | null | undefined): string | null {
@@ -74,6 +76,8 @@ function toView(a: {
     tri: pct(a.triPct),
     description: a.description ?? "",
     postes,
+    incomplete: !a.siren || !a.region,
+    manquants: [...(a.siren ? [] : ["SIREN"]), ...(a.region ? [] : ["région"])],
   };
 }
 
@@ -117,6 +121,7 @@ export interface SynchroTampon {
   creees: number | null;
   misesAJour: number | null;
   inchangees: number | null;
+  incompletes: number | null;
   erreur: string | null;
 }
 
@@ -133,6 +138,7 @@ export async function derniereSynchro(): Promise<SynchroTampon | null> {
     creees: typeof meta.creees === "number" ? meta.creees : null,
     misesAJour: typeof meta.misesAJour === "number" ? meta.misesAJour : null,
     inchangees: typeof meta.inchangees === "number" ? meta.inchangees : null,
+    incompletes: typeof meta.incompletes === "number" ? meta.incompletes : null,
     erreur: typeof meta.erreur === "string" ? meta.erreur : null,
   };
 }

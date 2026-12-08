@@ -20,12 +20,19 @@ export default async function DueDiligencePage() {
   // Analysables : NOUVELLE d'abord, puis ANALYSEE (obsolète en priorité),
   // puis ANALYSEE saines. Une SELECTIONNEE obsolète reste relançable.
   // Jamais ENVOYEE ni ARCHIVEE.
-  const candidates = affaires
-    .filter((a) => a.etat === "NOUVELLE" || a.etat === "ANALYSEE" || (a.etat === "SELECTIONNEE" && a.obsolete))
+  // Les affaires INCOMPLÈTES (SIREN ou région manquants, contrôle de
+  // complétude A3-bis) sont ÉCARTÉES : elles réapparaissent d'elles-mêmes
+  // après réparation Zoho + Synchroniser.
+  const eligibles = affaires.filter(
+    (a) => a.etat === "NOUVELLE" || a.etat === "ANALYSEE" || (a.etat === "SELECTIONNEE" && a.obsolete)
+  );
+  const candidates = eligibles
+    .filter((a) => !a.incomplete)
     .sort((a, b) => {
       const rang = (x: typeof a) => (x.etat === "NOUVELLE" ? 0 : x.obsolete ? 1 : 2);
       return rang(a) - rang(b);
     });
+  const ecartees = eligibles.filter((a) => a.incomplete);
   const aucune = candidates.length === 0;
 
   const enCours = Boolean(analyse?.enCours);
@@ -57,6 +64,14 @@ export default async function DueDiligencePage() {
               libelleAgent={`Scoring des ${CRITERES.length} postes par l'agent`}
             />
           </form>
+          {ecartees.length > 0 && (
+            <div className="demo-note">
+              ⚠ {ecartees.length} affaire(s) écartée(s) de la due diligence :{" "}
+              {ecartees.map((a) => `${a.name} (${a.manquants.join(" + ")} manquant)`).join(", ")} —
+              compléter la fiche du compte dans Zoho (champs SIRET et Billing_State) puis cliquer
+              « Synchroniser ».
+            </div>
+          )}
         </div>
         <div className="demo-note">
           Une affaire analysée passe R-STAT-1 → R-STAT-2 (NOUVELLE → ANALYSÉE). Toute MAJ Zoho

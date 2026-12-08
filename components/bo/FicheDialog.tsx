@@ -44,6 +44,15 @@ export default function FicheDialog({ affaire }: { affaire: AffaireView }) {
           <div className="grid2">
             <div className="card" style={{ boxShadow: "none", border: "1.5px solid var(--line)" }}>
               <h2>Identification</h2>
+              {affaire.incomplete && (
+                <p>
+                  <span className="badge b-bad">
+                    Incomplète : {affaire.manquants.join(" + ")} manquant
+                  </span>{" "}
+                  compléter la fiche du compte dans Zoho (champs SIRET, Billing_State) puis
+                  cliquer « Synchroniser ».
+                </p>
+              )}
               <table>
                 <tbody>
                   <tr>

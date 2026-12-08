@@ -28,9 +28,11 @@ export interface DealTampon {
   zohoDealId: string;
   name: string;
   beneficiary: string;
-  // Région du compte bénéficiaire (Billing_State, convention CRM pour les
-  // rapports natifs), lue par id de compte en fin de lireTamponZoho.
+  // Région (Billing_State, convention CRM pour les rapports natifs) et SIREN
+  // (champ SIRET du compte) du bénéficiaire, lus par id de compte en fin de
+  // lireTamponZoho. Ils conditionnent le contrôle de complétude (A3-bis).
   region: string | null;
+  siren: string | null;
   etape: string | null;
   produit: string | null;
   amountCents: number | null;
@@ -117,6 +119,7 @@ function versDealTampon(d: DealBrut): DealTampon {
     name: d.Deal_Name?.trim() || "—",
     beneficiary: d.Account_Name?.name?.trim() || "—",
     region: null, // rempli depuis le compte dans lireTamponZoho
+    siren: null, // rempli depuis le compte dans lireTamponZoho
     etape: d.Stage?.trim() || null,
     produit: d.Type_de_produit?.trim() || null,
     amountCents: montant != null && Number.isFinite(montant) ? montant : null,
@@ -171,36 +174,53 @@ export async function lireTamponZoho(): Promise<DealTampon[]> {
       break;
     }
   }
-  // Région du compte bénéficiaire (Billing_State) : la région vit sur le
-  // COMPTE, pas sur l'affaire. Lecture silencieusement tolérante : un refus
-  // (compte absent, scope Accounts manquant) laisse la région vide et ne
-  // fait jamais échouer la synchro du tampon.
-  const regions = new Map<string, string | null>();
+  // Région (Billing_State) et SIREN (champ SIRET) du compte bénéficiaire :
+  // ces données vivent sur le COMPTE, pas sur l'affaire. Lecture
+  // silencieusement tolérante : un refus (compte absent, scope Accounts
+  // manquant) laisse la valeur vide et ne fait jamais échouer la synchro —
+  // l'affaire sera alors marquée incomplète (contrôle de complétude A3-bis).
+  const comptes = new Map<string, { region: string | null; siren: string | null }>();
   for (const id of new Set(comptesIds.filter(Boolean))) {
-    regions.set(id, await regionDuCompte(id));
+    comptes.set(id, await regionEtSirenDuCompte(id));
   }
   tampon.forEach((t, i) => {
-    t.region = regions.get(comptesIds[i]) ?? null;
+    const c = comptes.get(comptesIds[i]);
+    t.region = c?.region ?? null;
+    t.siren = c?.siren ?? null;
   });
   return tampon;
 }
 
 /**
- * Région du compte bénéficiaire : Billing_State (convention SylvaGreen,
- * cf. rapports natifs Zoho). Null silencieux en cas de refus.
+ * Région (Billing_State, convention SylvaGreen, cf. rapports natifs Zoho) et
+ * SIREN (champ SIRET, 9 premiers chiffres) du compte bénéficiaire. Nulls
+ * silencieux en cas de refus : l'affaire sera marquée incomplète par le
+ * contrôle de complétude de la synchro (A3-bis).
  */
-async function regionDuCompte(compteId: string): Promise<string | null> {
+async function regionEtSirenDuCompte(
+  compteId: string
+): Promise<{ region: string | null; siren: string | null }> {
   try {
     const token = await accessToken();
-    const res = await fetch(`${ZOHO_CRM}/Accounts/${compteId}?fields=Billing_State`, {
-      headers: { Authorization: `Zoho-oauthtoken ${token}` },
-      cache: "no-store",
-    });
-    if (!res.ok) return null;
-    const body = (await res.json()) as { data?: { Billing_State?: string | null }[] };
-    return body.data?.[0]?.Billing_State?.trim() || null;
+    const res = await fetch(
+      `${ZOHO_CRM}/Accounts/${compteId}?fields=Billing_State,SIRET`,
+      {
+        headers: { Authorization: `Zoho-oauthtoken ${token}` },
+        cache: "no-store",
+      }
+    );
+    if (!res.ok) return { region: null, siren: null };
+    const body = (await res.json()) as {
+      data?: { Billing_State?: string | null; SIRET?: string | null }[];
+    };
+    const c = body.data?.[0];
+    const sirenChiffres = String(c?.SIRET ?? "").replace(/\D/g, "");
+    return {
+      region: c?.Billing_State?.trim() || null,
+      siren: sirenChiffres.length >= 9 ? sirenChiffres.slice(0, 9) : null,
+    };
   } catch {
-    return null;
+    return { region: null, siren: null };
   }
 }
 

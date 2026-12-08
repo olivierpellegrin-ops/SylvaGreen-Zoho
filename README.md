@@ -48,7 +48,14 @@ cf. `.env.example`, jamais de vraies valeurs committées).
   `zohoDealId` (jamais de suppression), badge MAJ Zoho + analyse obsolète sur modification,
   journalisation AuditLog `SYNC_TAMPON`. Le champ « Financeur (organismes) » de Zoho est
   importé dans `Affaire.financeur` (colonne « Financeur » du tampon + fiche affaire) ; il
-  devra figurer dans le payload d'envoi au jeu (brique A5) pour l'affichage frontoffice.
+  figure dans le payload d'envoi au jeu (brique A5) pour l'affichage frontoffice.
+  **Contrôle de complétude (A3-bis)** : la synchro lit AUSSI le SIREN du compte (champ
+  SIRET) en même temps que la région (Billing_State, même requête) ; une affaire sans
+  SIREN ou sans région est INCOMPLÈTE : badge rouge dans le tampon + signal dans la
+  fiche + écartée du sélecteur de due diligence (message listant les écartées) +
+  décompte dans la pastille de synchro. Réparation : compléter la fiche du compte dans
+  Zoho puis cliquer « Synchroniser » (mise à jour des affaires existantes, Zoho reste
+  la source de vérité unique, aucune édition locale). Aucune migration.
   ⚠ Après `git pull` : `npm run db:push` requis (nouvelle colonne `Affaire.financeur`).
 - **A4 FAITE** : due diligence IA — agent-bénéficiaires **embarqué** (`lib/diligence.ts` :
   system prompt Mistral dédié, mission affaire UNIQUEMENT, jamais le profil investisseur, D3 ;

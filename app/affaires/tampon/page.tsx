@@ -28,7 +28,7 @@ export default async function TamponPage() {
               {synchro
                 ? synchro.erreur
                   ? `Dernière synchro : ${synchro.at} — ÉCHEC : ${synchro.erreur}`
-                  : `Dernière synchro : ${synchro.at} · ${synchro.totales ?? "?"} affaire(s) lue(s) dans Zoho : ${synchro.creees ?? 0} nouvelle(s), ${synchro.misesAJour ?? 0} mise(s) à jour, ${synchro.inchangees ?? 0} inchangée(s) · ${affaires.length} affaires`
+                  : `Dernière synchro : ${synchro.at} · ${synchro.totales ?? "?"} affaire(s) lue(s) dans Zoho : ${synchro.creees ?? 0} nouvelle(s), ${synchro.misesAJour ?? 0} mise(s) à jour, ${synchro.inchangees ?? 0} inchangée(s), ${synchro.incompletes ?? 0} incomplète(s) · ${affaires.length} affaires`
                 : `Jamais synchronisée · ${affaires.length} affaires`}
             </span>
           </div>
@@ -50,7 +50,12 @@ export default async function TamponPage() {
               {affaires.map((a) => (
                 <tr key={a.id}>
                   <td>
-                    <b>{a.name}</b>
+                    <b>{a.name}</b>{" "}
+                    {a.incomplete && (
+                      <span className="badge b-bad">
+                        incomplète : {a.manquants.join(" + ")} manquant
+                      </span>
+                    )}
                   </td>
                   <td>{a.beneficiary}</td>
                   <td>{a.financeur}</td>
@@ -79,7 +84,10 @@ export default async function TamponPage() {
         </div>
         <div className="demo-note">
           Badge « MAJ Zoho » = l&apos;affaire a été modifiée dans Zoho depuis la dernière analyse →
-          l&apos;analyse est marquée obsolète (R-STAT-5), relançable depuis la fiche.
+          l&apos;analyse est marquée obsolète (R-STAT-5), relançable depuis la fiche. Badge
+          « incomplète » = SIREN (champ SIRET du compte) et/ou région (Billing_State) manquants :
+          compléter la fiche du compte dans Zoho puis cliquer « Synchroniser », l&apos;affaire
+          redevient disponible pour la due diligence.
         </div>
       </div>
     </>
