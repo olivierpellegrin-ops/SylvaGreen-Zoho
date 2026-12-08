@@ -18,7 +18,6 @@ const CHAMPS_DEALS = [
   "Financeur_organismes",
   "Dur_e_des_loyers",
   "Equipement_nature_et_marque",
-  "R_gion",
   "Description",
   "Pipeline",
   "Tag",
@@ -29,9 +28,8 @@ export interface DealTampon {
   zohoDealId: string;
   name: string;
   beneficiary: string;
-  // Région du siège social du bénéficiaire (champ API « R_gion », label
-  // « Région »), posée sur les Deals par le workflow Mistral
-  // regions-carbonstop-deals via Pappers.
+  // Région du compte bénéficiaire (Billing_State, convention CRM pour les
+  // rapports natifs), lue par id de compte en fin de lireTamponZoho.
   region: string | null;
   etape: string | null;
   produit: string | null;
@@ -51,7 +49,6 @@ interface DealBrut {
   Dur_e_des_loyers?: string | null;
   Financeur_organismes?: { name?: string | null } | null;
   Equipement_nature_et_marque?: string | null;
-  R_gion?: string | null;
   Description?: string | null;
   Pipeline?: string | null;
   Tag?: { name?: string | null }[] | null;
@@ -119,7 +116,7 @@ function versDealTampon(d: DealBrut): DealTampon {
     zohoDealId: String(d.id),
     name: d.Deal_Name?.trim() || "—",
     beneficiary: d.Account_Name?.name?.trim() || "—",
-    region: d.R_gion?.trim() || null,
+    region: null, // rempli depuis le compte dans lireTamponZoho
     etape: d.Stage?.trim() || null,
     produit: d.Type_de_produit?.trim() || null,
     amountCents: montant != null && Number.isFinite(montant) ? montant : null,
@@ -137,6 +134,7 @@ function versDealTampon(d: DealBrut): DealTampon {
 export async function lireTamponZoho(): Promise<DealTampon[]> {
   const token = await accessToken();
   const tampon: DealTampon[] = [];
+  const comptesIds: string[] = [];
   let params: Record<string, string> = {
     fields: CHAMPS_DEALS,
     per_page: "200",
@@ -157,6 +155,7 @@ export async function lireTamponZoho(): Promise<DealTampon[]> {
       if (!aLaBaliseTampon(d)) continue;
       if ((d.Pipeline ?? "") !== PIPELINE_TAMPON) continue;
       tampon.push(versDealTampon(d));
+      comptesIds.push(String(d.Account_Name?.id ?? ""));
     }
     if (!body.info?.more_records) break;
     const pageToken = body.info.next_page_token;
@@ -172,7 +171,37 @@ export async function lireTamponZoho(): Promise<DealTampon[]> {
       break;
     }
   }
+  // Région du compte bénéficiaire (Billing_State) : la région vit sur le
+  // COMPTE, pas sur l'affaire. Lecture silencieusement tolérante : un refus
+  // (compte absent, scope Accounts manquant) laisse la région vide et ne
+  // fait jamais échouer la synchro du tampon.
+  const regions = new Map<string, string | null>();
+  for (const id of new Set(comptesIds.filter(Boolean))) {
+    regions.set(id, await regionDuCompte(id));
+  }
+  tampon.forEach((t, i) => {
+    t.region = regions.get(comptesIds[i]) ?? null;
+  });
   return tampon;
+}
+
+/**
+ * Région du compte bénéficiaire : Billing_State (convention SylvaGreen,
+ * cf. rapports natifs Zoho). Null silencieux en cas de refus.
+ */
+async function regionDuCompte(compteId: string): Promise<string | null> {
+  try {
+    const token = await accessToken();
+    const res = await fetch(`${ZOHO_CRM}/Accounts/${compteId}?fields=Billing_State`, {
+      headers: { Authorization: `Zoho-oauthtoken ${token}` },
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    const body = (await res.json()) as { data?: { Billing_State?: string | null }[] };
+    return body.data?.[0]?.Billing_State?.trim() || null;
+  } catch {
+    return null;
+  }
 }
 
 // ---------------------------------------------------------------------------

@@ -136,7 +136,7 @@ export async function lancerDiligence(formData: FormData): Promise<void> {
     }
     meta.zoho = "ok";
     meta.siren = compte.siren;
-    meta.region = affaire.region ?? compte.region;
+    meta.region = compte.region;
 
     // 2) Fiche Pappers (scoring en repli si les crédits sont épuisés).
     const pappers = await ficheDiligence(compte.siren);
@@ -162,7 +162,7 @@ export async function lancerDiligence(formData: FormData): Promise<void> {
         description: affaire.description,
       },
       compte: {
-        region: affaire.region ?? compte.region,
+        region: compte.region,
         industry: compte.industry,
         chiffreAffairesEuros: compte.chiffreAffaires,
         effectif: compte.effectif,
@@ -213,9 +213,7 @@ export async function lancerDiligence(formData: FormData): Promise<void> {
         status: affaire.status === "NOUVELLE" ? "ANALYSEE" : affaire.status,
         analysisObsolete: false,
         siren: compte.siren,
-        // Priorité à la région du Deal (R_gion, siège vérifié Pappers par le
-        // workflow regions-carbonstop-deals), puis replis compte + fiche.
-        region: affaire.region ?? compte.region ?? pappers.region,
+        region: compte.region ?? pappers.region ?? affaire.region,
       },
     });
     meta.rapport = "ok";
