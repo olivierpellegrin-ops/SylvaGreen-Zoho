@@ -1,26 +1,19 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import BoHeader from "@/components/bo/BoHeader";
-import { affairesSelection } from "@/lib/data";
+import { selectionPourEnvoi } from "@/lib/jeu";
+import { envoyerAuJeu } from "@/lib/actions";
 
-// BOA-7 : « Envoyer au jeu » — contrat GamePushLog, idempotent par zohoDealId.
+// BOA-7 : « Envoyer au jeu » — contrat GamePushLog, idempotent par
+// zohoDealId (unicité affaireId). Le payload embarque financeur et region
+// (ciblage géographique des clubs + affichage frontoffice).
 export default async function EnvoiPage() {
   const session = await auth();
   if (!session) redirect("/login");
 
-  const selection = await affairesSelection();
-  const exemple = selection[0];
-
-  const payload = exemple
-    ? {
-        zohoDealId: exemple.zohoDealId,
-        name: exemple.name,
-        beneficiary: exemple.beneficiary,
-        region: exemple.region,
-        credibilityNote: exemple.note,
-        shortDescription: exemple.description,
-      }
-    : null;
+  const lignes = await selectionPourEnvoi();
+  const pretes = lignes.filter((l) => !l.envoyee);
+  const exemple = pretes[0] ?? lignes[0];
 
   return (
     <>
@@ -39,28 +32,32 @@ export default async function EnvoiPage() {
                 <th>zohoDealId</th>
                 <th>region</th>
                 <th>credibilityNote</th>
+                <th>financeur</th>
                 <th>Statut</th>
               </tr>
             </thead>
             <tbody>
-              {selection.map((a) => (
-                <tr key={a.id}>
+              {lignes.map((l) => (
+                <tr key={l.id}>
                   <td>
-                    <b>{a.name}</b>
+                    <b>{l.name}</b>
                   </td>
                   <td>
-                    <code>{a.zohoDealId}</code>
+                    <code>{l.zohoDealId}</code>
                   </td>
-                  <td>{a.region}</td>
-                  <td>{a.note}</td>
+                  <td>{l.payload.region ?? "—"}</td>
+                  <td>{l.payload.credibilityNote ?? "—"}</td>
+                  <td>{l.payload.financeur ?? "—"}</td>
                   <td>
-                    <span className="badge b-ok">{a.etat === "ENVOYEE" ? "Envoyée" : "Prête"}</span>
+                    <span className={`badge ${l.envoyee ? "b-mid" : "b-ok"}`}>
+                      {l.envoyee ? "Envoyée" : "Prête"}
+                    </span>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
-          {payload && (
+          {exemple && (
             <pre
               style={{
                 background: "var(--slate)",
@@ -72,11 +69,19 @@ export default async function EnvoiPage() {
                 margin: "14px 0",
               }}
             >
-{JSON.stringify(payload, null, 2)}
+{JSON.stringify(exemple.payload, null, 2)}
             </pre>
           )}
           <div className="toolbar">
-            <button className="btn gold">▶ Envoyer {selection.length} affaire(s) au jeu</button>
+            {pretes.length > 0 ? (
+              <form action={envoyerAuJeu}>
+                <button className="btn gold">▶ Envoyer {pretes.length} affaire(s) au jeu</button>
+              </form>
+            ) : (
+              <button className="btn gold" disabled>
+                ▶ Envoyer 0 affaire(s) au jeu
+              </button>
+            )}
             <span className="pill">
               Un doublon zohoDealId est ignoré (idempotence) · une affaire déjà envoyée n&apos;est
               pas re-pushée.

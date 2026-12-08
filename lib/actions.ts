@@ -7,6 +7,7 @@ import { prisma } from "@/lib/db";
 import { lireTamponZoho, chercherCompte } from "@/lib/zoho";
 import { ficheDiligence } from "@/lib/pappers";
 import { noterDiligence, POIDS_DEFAUT } from "@/lib/diligence";
+import { payloadJeuDe } from "@/lib/jeu";
 
 // Brique A3 — synchro du tampon Zoho : Deals balisés « Carbon-Stop » du
 // pipeline « Refinancement ». Idempotent, JAMAIS de suppression (archivage
@@ -234,3 +235,161 @@ export async function lancerDiligence(formData: FormData): Promise<void> {
   revalidatePath("/affaires/a-simuler");
 }
 
+// ---------------------------------------------------------------------------
+// Brique A5 — sélection manuelle (R-STAT-3), retrait réversible et envoi au
+// jeu (R-STAT-4). Sélection MANUELLE uniquement (cut auto différé, D-acté).
+// Le retrait ramène l'affaire ANALYSEE (note conservée, rien n'est jamais
+// supprimé). L'envoi crée UN GamePushLog par affaire : idempotent par
+// unicité (affaireId unique + zohoDealId dans le payload), une affaire
+// déjà envoyée n'est JAMAIS re-poussée. Tout est journalisé (SELECTION,
+// ENVOI_JEU), succès comme échec.
+
+export async function selectionnerAffaire(formData: FormData): Promise<void> {
+  const session = await auth();
+  if (!session) throw new Error("Session expirée : reconnectez-vous.");
+  const actor = session.user?.name ?? "administrateur";
+
+  const affaireId = String(formData.get("affaireId") ?? "");
+  try {
+    const affaire = await prisma.affaire.findUnique({ where: { id: affaireId } });
+    if (!affaire) throw new Error("Affaire introuvable — rafraîchir la page puis réessayer.");
+    if (affaire.status === "ENVOYEE") throw new Error("Affaire déjà envoyée au jeu.");
+    if (affaire.status === "ARCHIVEE") throw new Error("Affaire archivée.");
+    if (affaire.status === "NOUVELLE") throw new Error("Affaire pas encore analysée.");
+    await prisma.affaire.update({
+      where: { id: affaire.id },
+      data: { status: "SELECTIONNEE" },
+    });
+    await prisma.auditLog.create({
+      data: {
+        action: "SELECTION",
+        actor,
+        meta: JSON.parse(
+          JSON.stringify({ affaire: affaire.name, zohoDealId: affaire.zohoDealId })
+        ),
+      },
+    });
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    await prisma.auditLog.create({
+      data: {
+        action: "SELECTION",
+        actor,
+        meta: JSON.parse(JSON.stringify({ affaire: affaireId, erreur: message })),
+      },
+    });
+    throw new Error(message);
+  }
+
+  revalidatePath("/affaires");
+  revalidatePath("/affaires/notees");
+  revalidatePath("/affaires/a-simuler");
+  revalidatePath("/affaires/envoi");
+}
+
+export async function retirerAffaire(formData: FormData): Promise<void> {
+  const session = await auth();
+  if (!session) throw new Error("Session expirée : reconnectez-vous.");
+  const actor = session.user?.name ?? "administrateur";
+
+  const affaireId = String(formData.get("affaireId") ?? "");
+  try {
+    const affaire = await prisma.affaire.findUnique({ where: { id: affaireId } });
+    if (!affaire) throw new Error("Affaire introuvable — rafraîchir la page puis réessayer.");
+    if (affaire.status !== "SELECTIONNEE") {
+      throw new Error(
+        "Seule une affaire sélectionnée (non encore envoyée) peut être retirée ; une affaire envoyée reste dans le jeu."
+      );
+    }
+    await prisma.affaire.update({
+      where: { id: affaire.id },
+      data: { status: "ANALYSEE" }, // retour aux notées : note conservée, rien de supprimé
+    });
+    await prisma.auditLog.create({
+      data: {
+        action: "SELECTION",
+        actor,
+        meta: JSON.parse(
+          JSON.stringify({ affaire: affaire.name, zohoDealId: affaire.zohoDealId, retrait: true })
+        ),
+      },
+    });
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    await prisma.auditLog.create({
+      data: {
+        action: "SELECTION",
+        actor,
+        meta: JSON.parse(JSON.stringify({ affaire: affaireId, retrait: true, erreur: message })),
+      },
+    });
+    throw new Error(message);
+  }
+
+  revalidatePath("/affaires");
+  revalidatePath("/affaires/notees");
+  revalidatePath("/affaires/a-simuler");
+  revalidatePath("/affaires/envoi");
+}
+
+export async function envoyerAuJeu(): Promise<void> {
+  const session = await auth();
+  if (!session) throw new Error("Session expirée : reconnectez-vous.");
+  const actor = session.user?.name ?? "administrateur";
+
+  let meta: Record<string, unknown> = {};
+  let envoyees = 0;
+  let ignorees = 0;
+  try {
+    const selection = await prisma.affaire.findMany({
+      where: { status: "SELECTIONNEE" },
+      orderBy: { createdAt: "asc" },
+      include: {
+        analyses: { orderBy: { createdAt: "desc" } as const, take: 1 },
+        push: true,
+      },
+    });
+    for (const a of selection) {
+      if (a.push) {
+        // Idempotence : le GamePushLog existe déjà → on n'écrase JAMAIS le
+        // payload historique, on aligne seulement l'état.
+        ignorees++;
+        await prisma.affaire.update({
+          where: { id: a.id },
+          data: { status: "ENVOYEE" },
+        });
+        continue;
+      }
+      await prisma.gamePushLog.create({
+        data: {
+          affaireId: a.id,
+          payload: JSON.parse(JSON.stringify(payloadJeuDe(a))),
+        },
+      });
+      await prisma.affaire.update({
+        where: { id: a.id },
+        data: { status: "ENVOYEE" },
+      });
+      envoyees++;
+    }
+    meta = { envoyees, ignorees, totales: selection.length };
+  } catch (e) {
+    meta = {
+      envoyees,
+      ignorees,
+      erreur: e instanceof Error ? e.message : String(e),
+    };
+    await prisma.auditLog.create({
+      data: { action: "ENVOI_JEU", actor, meta: JSON.parse(JSON.stringify(meta)) },
+    });
+    throw new Error(e instanceof Error ? e.message : String(e));
+  }
+
+  await prisma.auditLog.create({
+    data: { action: "ENVOI_JEU", actor, meta: JSON.parse(JSON.stringify(meta)) },
+  });
+
+  revalidatePath("/affaires");
+  revalidatePath("/affaires/a-simuler");
+  revalidatePath("/affaires/envoi");
+}

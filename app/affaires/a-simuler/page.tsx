@@ -2,8 +2,11 @@ import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import BoHeader from "@/components/bo/BoHeader";
 import { affairesSelection } from "@/lib/data";
+import { retirerAffaire } from "@/lib/actions";
 
-// BOA-6 : « Affaires à simuler » (sélection manuelle validée).
+// BOA-6 : « Affaires à simuler » (sélection manuelle validée). Le retrait
+// (brique A5) est RÉVERSIBLE : retour ANALYSEE, note conservée, aucune
+// suppression. Une affaire ENVOYEE reste dans le jeu : pas de retrait.
 export default async function ASimulerPage() {
   const session = await auth();
   if (!session) redirect("/login");
@@ -39,10 +42,19 @@ export default async function ASimulerPage() {
                   </td>
                   <td>{a.region}</td>
                   <td>
-                    <span className="badge b-ok">{a.etat}</span>
+                    <span className={`badge ${a.etat === "ENVOYEE" ? "b-mid" : "b-ok"}`}>
+                      {a.etat === "ENVOYEE" ? "ENVOYÉE" : "SÉLECTIONNÉE"}
+                    </span>
                   </td>
                   <td>
-                    <button className="btn tiny danger">Retirer</button>
+                    {a.etat === "ENVOYEE" ? (
+                      <span className="pill">au jeu</span>
+                    ) : (
+                      <form action={retirerAffaire}>
+                        <input type="hidden" name="affaireId" value={a.id} />
+                        <button className="btn tiny danger">Retirer</button>
+                      </form>
+                    )}
                   </td>
                 </tr>
               ))}

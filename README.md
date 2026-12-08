@@ -64,6 +64,16 @@ cf. `.env.example`, jamais de vraies valeurs committées).
   ⚠ Le refresh token Zoho doit aussi couvrir les comptes : régénérer un code avec le scope
   `ZohoCRM.modules.deals.ALL,ZohoCRM.modules.accounts.READ` puis l'ÉCHANGER (jamais le
   coller tel quel). Aucune dépendance, aucun changement de schéma : `git pull` + `npm run dev`.
-- A5 : sélection manuelle + « Envoyer au jeu » (GamePushLog idempotent)
+- **A5 FAITE** : sélection manuelle + envoi au jeu — boutons « Sélectionner » (Affaires
+  notées, passage SELECTIONNEE), « Retirer » (Affaires à simuler, retour ANALYSEE
+  réversible, note conservée, aucune suppression) et « Envoyer au jeu » (BOA-7) : un
+  `GamePushLog` par affaire, idempotent par unicité (affaireId unique + zohoDealId dans le
+  payload) ; une affaire déjà envoyée n'est jamais re-poussée (payload historique
+  intangible), une ENVOYEE ne peut plus être retirée. Contrat payload (`lib/jeu.ts`) :
+  `zohoDealId`, `name`, `beneficiary`, `region`, `financeur`, `credibilityNote`,
+  `description`, `synthese`, `produit`, `montantEuros`, `dureeMois`, `triPct` (champs
+  inconnus = null, complétés côté jeu). Journalisation AuditLog `SELECTION` et `ENVOI_JEU`,
+  succès comme échec. Aucune dépendance, aucun changement de schéma :
+  `git pull` + `npm run dev`.
 - A6 : critères modulables + durcissement
 - A7 : dataset démo (Lesbats, BGI, Gonnachon)
