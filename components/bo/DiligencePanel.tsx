@@ -71,6 +71,13 @@ export default function DiligencePanel({
       verrou.current = false;
       setEnVol(false);
       setLive(vue);
+      // Le sélecteur avance IMMÉDIATEMENT à l'affaire suivante, sans
+      // attendre le rafraîchissement serveur (plusieurs secondes en dev) :
+      // l'affaire traitée est la tête des candidats, la suivante est donc
+      // simplement l'option d'après dans la liste actuelle. Le
+      // rafraîchissement qui suit confirme ce choix (l'affaire traitée
+      // saine quitte les candidats, la tête devient la suivante).
+      setChoix(options.find((o) => o.id !== choix)?.id ?? "");
       router.refresh();
     };
 

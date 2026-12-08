@@ -14,14 +14,18 @@ export default async function DueDiligencePage() {
   const affaires = await listAffaires();
   const analyse = await derniereAnalyse();
 
-  // Analysables : NOUVELLE d'abord, puis ANALYSEE (obsolète en priorité),
-  // puis ANALYSEE saines. Une SELECTIONNEE obsolète reste relançable.
+  // Analysables : NOUVELLE d'abord, puis ANALYSEE ou SELECTIONNEE rendues
+  // obsolètes par une MAJ Zoho (relançables, obsolètes en priorité). Une
+  // affaire analysée SAINTE quitte le sélecteur (elle vit dans « Affaires
+  // notées ») : sa relance passe par l'obsolescence (MAJ Zoho + Synchroniser).
   // Jamais ENVOYEE ni ARCHIVEE.
   // Les affaires INCOMPLÈTES (SIREN ou région manquants, contrôle de
   // complétude A3-bis) sont ÉCARTÉES : elles réapparaissent d'elles-mêmes
   // après réparation Zoho + Synchroniser.
   const eligibles = affaires.filter(
-    (a) => a.etat === "NOUVELLE" || a.etat === "ANALYSEE" || (a.etat === "SELECTIONNEE" && a.obsolete)
+    (a) =>
+      a.etat === "NOUVELLE" ||
+      ((a.etat === "ANALYSEE" || a.etat === "SELECTIONNEE") && a.obsolete)
   );
   const candidates = eligibles
     .filter((a) => !a.incomplete)

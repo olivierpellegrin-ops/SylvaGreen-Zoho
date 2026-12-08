@@ -77,9 +77,12 @@ cf. `.env.example`, jamais de vraies valeurs committées).
   avancent en direct SANS dépendre du rendu serveur, et à la fin (ligne close)
   le client rafraîchit lui-même les listes ; AutoRefresh ne sert qu'au
   rechargement de page pendant un vol ; le sélecteur est contrôlé
-  (AffaireSelect) et suit la tête des candidats : après une analyse il pointe
-  l'affaire SUIVANTE, jamais l'affaire déjà analysée ; nouvelle analyse
-  bloquée pendant un vol (refus côté route API également).
+  (AffaireSelect) et suit la tête des candidats : à la fin d'une analyse il
+  pointe IMMÉDIATEMENT l'affaire suivante (avance optimiste dès la fermeture
+  de la ligne d'audit, sans attendre le rafraîchissement serveur), et une
+  affaire analysée saine QUITTE le sélecteur (relance uniquement via MAJ Zoho
+  puis Synchroniser, qui la rend obsolète) ; nouvelle analyse bloquée pendant
+  un vol (refus côté route API également).
   Env en plus : `PAPPERS_API_KEY` (dashboard pappers.fr ; ~31 crédits/affaire avec scoring,
   1 sans) + `MISTRAL_API_KEY` (console.mistral.ai, clé dédiée back-office) +
   `MISTRAL_MODEL` optionnel (défaut mistral-large-latest).
