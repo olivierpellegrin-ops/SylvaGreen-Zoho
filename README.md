@@ -59,7 +59,10 @@ cf. `.env.example`, jamais de vraies valeurs committées).
   ⚠ Après `git pull` : `npm run db:push` requis (nouvelle colonne `Affaire.financeur`).
 - **A4 FAITE** : due diligence IA — agent-bénéficiaires **embarqué** (`lib/diligence.ts` :
   system prompt Mistral dédié, mission affaire UNIQUEMENT, jamais le profil investisseur, D3 ;
-  8 postes pondérés, note entière /20 = somme recalculée, aucun chiffre inventé) ;
+  8 postes pondérés, note entière /20 = somme recalculée, aucun chiffre inventé ; appel
+  à effort de raisonnement « low » (génération brève et fiable, sinon un dossier
+  pauvre faisait dériver le temps de réflexion et la réponse arrivait coupée)
+  + parsing durci + UNE relance automatique en cas de réponse coupée) ;
   fiche Pappers `/entreprise` + scoring non financier avec **repli sans scoring** si les
   crédits sont épuisés (`lib/pappers.ts`) ; lecture du compte Zoho bénéficiaire
   (`chercherCompte` : SIREN champ SIRET + région Billing_State) ; stockage `DueDiligence`

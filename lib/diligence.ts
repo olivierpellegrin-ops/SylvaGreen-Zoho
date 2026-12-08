@@ -150,8 +150,16 @@ function extraireJson(texte: string): unknown {
   } catch {
     const debut = t.indexOf("{");
     const fin = t.lastIndexOf("}");
-    if (debut >= 0 && fin > debut) return JSON.parse(t.slice(debut, fin + 1));
-    throw new Error("Réponse de l'agent illisible (pas un JSON) : relancer l'analyse.");
+    if (debut >= 0 && fin > debut) {
+      try {
+        return JSON.parse(t.slice(debut, fin + 1));
+      } catch {
+        /* tranche encore invalide : réponse coupée en plein JSON */
+      }
+    }
+    throw new Error(
+      "Réponse de l'agent illisible ou tronquée (JSON incomplet) : relancer l'analyse."
+    );
   }
 }
 
@@ -159,6 +167,10 @@ function extraireJson(texte: string): unknown {
  * Lance la due diligence : dossier complet (Zoho + Pappers) → note /20 + rapport.
  * Clé API via MISTRAL_API_KEY ; modèle via MISTRAL_MODEL (défaut mistral-large-latest).
  * Les poids des 8 postes viennent de CriteriaConfig (A6 : modulables).
+ * Appel à effort de raisonnement « low » (génération brève et fiable) avec
+ * UNE relance automatique : un dossier pauvre en données faisait dériver le
+ * temps de réflexion à effort par défaut et la réponse arrivait coupée en
+ * cours de corps (« Unexpected end of JSON input »), le 08/12 sur SAV-001.
  */
 export async function noterDiligence(
   d: DossierDiligence,
@@ -171,7 +183,22 @@ export async function noterDiligence(
     );
   }
   const modele = process.env.MISTRAL_MODEL || "mistral-large-latest";
+  let erreur: unknown = null;
+  for (let essai = 0; essai < 2; essai++) {
+    try {
+      return await appelAgent(d, poids, modele);
+    } catch (e) {
+      erreur = e;
+    }
+  }
+  throw erreur instanceof Error ? erreur : new Error(String(erreur));
+}
 
+async function appelAgent(
+  d: DossierDiligence,
+  poids: number[],
+  modele: string
+): Promise<ResultatDiligence> {
   const res = await fetch(MISTRAL_API, {
     method: "POST",
     headers: {
@@ -181,6 +208,12 @@ export async function noterDiligence(
     body: JSON.stringify({
       model: modele,
       temperature: 0.2,
+      // Effort de raisonnement VOLONTAIREMENT « low » (valeurs acceptées par
+      // l'API : high / medium / low). Sur un dossier pauvre, l'effort par
+      // défaut fait dériver le temps de réflexion (plusieurs minutes) et la
+      // réponse finit coupée en cours de corps ; la grille de notation est
+      // assez explicite pour se passer d'un long raisonnement.
+      reasoning_effort: "low",
       response_format: { type: "json_object" },
       messages: [
         { role: "system", content: systemPrompt(poids) },
@@ -196,9 +229,26 @@ export async function noterDiligence(
       `Agent-bénéficiaires : appel Mistral refusé (HTTP ${res.status})${detail ? ` — ${detail.slice(0, 200)}` : ""}.`
     );
   }
-  const b = (await res.json()) as {
-    choices?: { message?: { content?: unknown } }[];
+  let b: {
+    choices?: { message?: { content?: unknown }; finish_reason?: string }[];
   };
+  try {
+    b = (await res.json()) as {
+      choices?: { message?: { content?: unknown }; finish_reason?: string }[];
+    };
+  } catch {
+    // Corps coupé en cours de route (génération très longue, passerelle
+    // instable) : le JSON du corps est incomplet, on ne laisse JAMAIS
+    // remonter l'erreur brute « Unexpected end of JSON input ».
+    throw new Error(
+      "Agent-bénéficiaires : réponse de l'agent coupée avant la fin (corps JSON incomplet) : l'analyse peut être relancée."
+    );
+  }
+  if (b.choices?.[0]?.finish_reason === "length") {
+    throw new Error(
+      "Agent-bénéficiaires : réponse de l'agent tronquée (limite de tokens atteinte) : l'analyse peut être relancée."
+    );
+  }
   const contenu = aplatirContenu(b.choices?.[0]?.message?.content);
   const brut = extraireJson(contenu) as {
     postes?: { nom?: unknown; score?: unknown; argument?: unknown }[];
