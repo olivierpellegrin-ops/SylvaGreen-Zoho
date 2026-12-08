@@ -2,15 +2,14 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { useFormStatus } from "react-dom";
 
-// À placer DANS le <form> de l'écran BOA-4 : tant que l'action serveur est
-// en vol (pending, vrai DÈS le clic, sans attendre un rendu serveur) ou
-// qu'une analyse est signalée en vol par le serveur (actif : couvre un
-// rechargement de la page pendant une analyse), la page se rafraîchit
-// toutes les 3 s — la progression Zoho → Pappers → agent → rapport
-// apparaît en direct. S'arrête seule dès que le vol est terminé (l'action
-// serveur rafraîchit aussi la page à la fin).
+// Écran BOA-4, cas « page rechargée pendant un vol » : quand une analyse
+// tourne déjà au chargement de la page (actif, lu dans l'audit), la page se
+// rafraîchit toutes les 3 s jusqu'à la fin du vol. Pendant un vol déclenché
+// par un CLIC, ce composant ne fait rien : c'est ProgressionAnalyse qui
+// affiche la progression en direct (reset immédiat + sonde fetch), car un
+// router.refresh() émis pendant une action serveur en vol reste en file
+// jusqu'à la fin de l'action.
 
 export default function AutoRefresh({
   actif = false,
@@ -19,13 +18,11 @@ export default function AutoRefresh({
   actif?: boolean;
   intervalMs?: number;
 }) {
-  const { pending } = useFormStatus();
   const router = useRouter();
-  const vol = pending || actif;
   useEffect(() => {
-    if (!vol) return;
+    if (!actif) return;
     const timer = setInterval(() => router.refresh(), intervalMs);
     return () => clearInterval(timer);
-  }, [vol, intervalMs, router]);
+  }, [actif, intervalMs, router]);
   return null;
 }
