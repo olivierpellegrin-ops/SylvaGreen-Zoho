@@ -28,3 +28,6 @@ next-env.d.ts.bak
 
 # prisma
 /prisma/migrations/dev.db*
+
+# prisma — second client (base du jeu), généré par postinstall
+/generated

@@ -17,8 +17,10 @@ jobs:
       # committé localement par l'utilisateur (règle chantier, repo frais).
       - run: npm install
       - run: npx prisma generate
+      - run: npx prisma generate --schema prisma/jeu.prisma
       - run: npm run typecheck
       - run: npm run build
         env:
           DATABASE_URL: "postgresql://ci:ci@localhost:5432/ci"
           AUTH_SECRET: "ci-secret-pour-build-uniquement"
+          GAME_DATABASE_URL: "postgresql://ci:ci@localhost:5432/ci"

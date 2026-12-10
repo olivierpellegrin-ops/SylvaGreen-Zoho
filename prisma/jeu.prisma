@@ -1,0 +1,174 @@
+// Second client Prisma du BO Zoho : la base Prisma DU JEU (SylvaGreen
+// Club). Décision D-CLB0b (spec « Animation des clubs investisseurs »
+// v3.1) : le BO Zoho est le back-office ADMINISTRATEUR des clubs,
+// branché directement sur la base du jeu — second client de la même
+// base, aucune duplication, aucune sync.
+//
+// Sous-ensemble des modèles du jeu utiles au pilotage clubs (brique
+// C2 : carte CLB-1) : clubs, sessions liées, affectations d'affaires,
+// joueurs potentiels et membres. Les champs sont repris À L'IDENTIQUE
+// du schéma du jeu (repo sylvagreen-club-v3, prisma/schema.prisma) —
+// ne jamais diverger : toute évolution du modèle clubs se fait DANS
+// LE JEU d'abord, puis est reportée ici.
+//
+// ⚠️ JAMAIS de `prisma db push --schema prisma/jeu.prisma` : la base
+// du jeu appartient au jeu (migrations par le repo
+// sylvagreen-club-v3). Ce client lit la base (C2) ; les écritures de
+// pilotage (affectations, rattachements) arriveront avec la brique C3.
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/jeu"
+}
+
+datasource jeuDb {
+  provider = "postgresql"
+  url      = env("GAME_DATABASE_URL")
+}
+
+enum DealType {
+  CREDIT_BAIL
+  CAPITAL
+  PRET_PARTICIPATIF
+}
+
+enum ReadyStatus {
+  NEW
+  READY
+}
+
+enum ClubStatut {
+  PROSPECT
+  ANIME
+  ARCHIVE
+}
+
+enum Portee {
+  LOCALE
+  VOISINAGE
+  NATIONALE
+}
+
+enum JeuMode {
+  SIMULATION
+  ACTIF
+}
+
+enum JoueurTamponStatut {
+  DISPONIBLE
+  AFFECTE
+  ECARTE
+}
+
+enum MembreRole {
+  ANIMATEUR
+  MEMBRE
+}
+
+enum MembreStatut {
+  INVITE
+  ACTIF
+  SORTI
+  BLOQUE
+}
+
+model Club {
+  id           String     @id @default(cuid())
+  nom          String // « Club SylvaGreen Corrèze »
+  codeDept     String // « 19 » — maille départementale (R-CLB-1)
+  ville        String?
+  statut       ClubStatut @default(PROSPECT)
+  horizonAnnee Int? // année de création visée (2027 pour un prospect)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  sessions       ClubSession[]
+  affectations   ClubAffaire[]
+  membres        ClubMembre[]
+}
+
+model ClubSession {
+  id                String        @id @default(cuid())
+  name              String
+  invitationCode    String        @unique
+  isOpen            Boolean       @default(true)
+  stepDurationMonths Int          @default(18)
+  stepEndsAt        DateTime?
+  region            String?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+  revision        Int           @default(0)
+  resetAt           DateTime?
+  clubId            String?
+  club              Club? @relation(fields: [clubId], references: [id])
+}
+
+model ClubAffaire {
+  id         String   @id @default(cuid())
+  clubId     String
+  affaireId  String // ReadyDeal du stock
+  portee     Portee   @default(LOCALE)
+  mode       JeuMode  @default(SIMULATION)
+  affectePar String // qui a affecté (BO Zoho administrateur)
+  affecteAt  DateTime @default(now())
+  club       Club      @relation(fields: [clubId], references: [id])
+  affaire    ReadyDeal @relation(fields: [affaireId], references: [id])
+
+  @@unique([clubId, affaireId, mode])
+}
+
+model JoueurPotentiel {
+  id            String             @id @default(cuid())
+  zohoContactId String             @unique
+  nom           String
+  prenom        String?
+  email         String             @unique
+  codeDept      String?
+  ville         String?
+  region        String?
+  source        String? // « LinkedIn », « salon Bois Énergie », « recommandation »…
+  statut        JoueurTamponStatut @default(DISPONIBLE)
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  membres       ClubMembre[]
+}
+
+model ClubMembre {
+  id          String       @id @default(cuid())
+  clubId      String
+  joueurId    String
+  role        MembreRole   @default(MEMBRE)
+  principal    Boolean     @default(true)
+  statut      MembreStatut @default(ACTIF)
+  rattachePar String
+  rattacheAt  DateTime     @default(now())
+  club        Club           @relation(fields: [clubId], references: [id])
+  joueur      JoueurPotentiel @relation(fields: [joueurId], references: [id])
+
+  @@unique([clubId, joueurId])
+}
+
+model ReadyDeal {
+  id                   String      @id @default(cuid())
+  zohoDealId           String?     @unique
+  name                 String
+  beneficiary          String?
+  region               String?
+  departement          String?
+  ville                String?
+  gps                  String?
+  descriptionActivity  String?
+  descriptionEquipment String?
+  productType          DealType?
+  credibilityNote      Int?
+  riskLevel            String?
+  favourite            Boolean     @default(false)
+  targetAmountCents    Int?
+  durationMonths       Int?
+  targetIrr            Float?
+  appearAtStep         Int         @default(0)
+  status               ReadyStatus @default(NEW)
+  eventScript          Json?
+  pushedAt             DateTime    @default(now())
+  editedAt             DateTime?
+  affectations         ClubAffaire[]
+}

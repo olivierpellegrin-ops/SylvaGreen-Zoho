@@ -19,7 +19,9 @@ CI GitHub Actions (prisma generate + typecheck + build).
 
 - Next.js : **4000**
 - PostgreSQL : **5434**
-- Aucun autre service.
+- Aucun autre service. L'onglet « Clubs » lit une base EXTERNE : celle du jeu
+  SylvaGreen Club (repo `sylvagreen-club-v3`, port 5433) via `GAME_DATABASE_URL` —
+  elle doit tourner, mais n'est pas gérée par le docker-compose de ce repo.
 
 ## Démarrage local
 
@@ -36,6 +38,11 @@ Ouvrir http://localhost:4000 → redirection vers /login (identifiant/mot de pas
 Brique A3 (synchro Zoho) : renseigner dans `.env` les trois variables
 `ZOHO_CLIENT_ID`, `ZOHO_CLIENT_SECRET`, `ZOHO_REFRESH_TOKEN` (Self Client Zoho EU —
 cf. `.env.example`, jamais de vraies valeurs committées).
+
+Onglet « Clubs » (D-CLB0b) : renseigner `GAME_DATABASE_URL` dans `.env` (base Prisma
+du jeu SylvaGreen Club — localement `postgresql://sgc:sgc-dev@localhost:5433/sylvagreen_club`,
+la stack du jeu doit tourner sur 5433). Sans cette variable, l'onglet affiche un
+message « base du jeu non joignable », le reste du BO fonctionne.
 
 ## Briques
 
@@ -119,6 +126,21 @@ cf. `.env.example`, jamais de vraies valeurs committées).
   d'envoi : colonnes dept/ville ajoutées à la table des charges utiles.
   ⚠ Après `git pull` : `npm run db:push` requis (3 nouvelles colonnes `Affaire`), puis
   re-cliquer « Synchroniser » pour remplir le dept depuis les comptes.
+- **C2 FAITE (brique « Clubs investisseurs », spec v3.1 §7/§9 — D-CLB0b)** : onglet
+  « Clubs » (écran CLB-1 « Carte des clubs ») dans la navigation du BO Zoho, qui est
+  le back-office ADMINISTRATEUR des clubs — le BO du jeu reste strictement animateur.
+  Carte de France des 96 départements (dataset `lib/departements.ts`, contiguïté
+  R-CLB-1), marqueurs clubs (ANIMÉ plein / PROSPECT creux + année visée), affaires du
+  stock (losange + note /20) et joueurs du tampon (points bleus), KPIs, segments
+  Mode (simulation | actif) et Horizon (aujourd'hui | fin 2027), panneau latéral par
+  département. LECTURE SEULE : les actions d'affectation (fiches CLB-2/CLB-3)
+  arrivent avec la brique C3. Les données sont lues DIRECTEMENT dans la base
+  Prisma du jeu : second client Prisma (`prisma/jeu.prisma` + `lib/dbJeu.ts`,
+  sous-ensemble des modèles du jeu repris à l'identique) sur `GAME_DATABASE_URL`.
+  ⚠ Après `git pull` : renseigner `GAME_DATABASE_URL` dans `.env` (cf. `.env.example`
+  — localement la stack SylvaGreen Club sur 5433), puis `npx prisma generate
+  --schema prisma/jeu.prisma` (ou `npm install`, postinstall le fait). Ne JAMAIS
+  lancer `prisma db push --schema prisma/jeu.prisma` : la base du jeu appartient au jeu.
 - **A6 FAITE** : critères modulables + durcissement — écran Critères & administration réel :
   formulaire des 8 poids (PoidsForm, composant client : total en DIRECT, bouton bloqué tant
   que le total ne fait pas 20, chaque poids entier 0..6), action serveur enregistrerPoids
