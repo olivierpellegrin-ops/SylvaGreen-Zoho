@@ -24,6 +24,7 @@ enum AuditAction {
   ENVOI_JEU
   ARCHIVAGE
   CRITERES
+  ENVOI_JOUEURS
 }
 
 model Affaire {
@@ -79,6 +80,20 @@ model GamePushLog {
   affaire   Affaire  @relation(fields: [affaireId], references: [id])
   payload   Json // contrat chantier 2 (zohoDealId, region, credibilityNote…)
   pushedAt  DateTime @default(now())
+}
+
+// Brique C5 (spec clubs v3.1 §4) — journal du flux n°2 « Joueurs » : un
+// contact balisé « Club Investisseur » poussé au jeu (tampon JoueurPotentiel
+// de la base du jeu, écrit via le second client Prisma prismaJeu — D-CLB0b).
+// Idempotence par zohoContactId : un contact re-poussé MET À JOUR la fiche
+// sans dupliquer ni casser le rattachement (R-CLB-7) — la ligne suit le
+// dernier payload envoyé. Un contact sans dept part quand même (dept null,
+// badge « à compléter dans Zoho » côté écran, inaffectable en actif).
+model JoueurPushLog {
+  id            String   @id @default(cuid())
+  zohoContactId String   @unique
+  payload       Json // { zohoContactId, nom, prenom, email, departement, ville, region, source }
+  pushedAt      DateTime @default(now())
 }
 
 model CriteriaConfig {

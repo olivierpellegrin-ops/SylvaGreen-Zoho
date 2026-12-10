@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { lireTamponZoho, chercherCompte } from "@/lib/zoho";
+import { prismaJeu } from "@/lib/dbJeu";
+import { lireTamponZoho, chercherCompte, lireInvestisseursBalises } from "@/lib/zoho";
 import { ficheDiligence } from "@/lib/pappers";
 import { noterDiligence, POIDS_DEFAUT } from "@/lib/diligence";
 import { payloadJeuDe } from "@/lib/jeu";
@@ -566,4 +567,113 @@ export async function archiverAffaire(formData: FormData): Promise<void> {
   revalidatePath("/affaires/tampon");
   revalidatePath("/affaires/notees");
   revalidatePath("/affaires/a-simuler");
+}
+
+// ---------------------------------------------------------------------------
+// Brique C5 (spec clubs v3.1 §4) — flux n°2 « Joueurs » : bouton « Envoyer
+// les investisseurs au jeu » (écran BOA-7, à côté de l'envoi d'affaires).
+// Les contacts balisés « Club Investisseur » du CRM alimentent le tampon
+// JoueurPotentiel DE LA BASE DU JEU (D-CLB0b : écriture directe via le
+// second client Prisma prismaJeu, aucune sync, aucun HTTP). R-CLB-7 :
+// idempotence par zohoContactId — un contact re-poussé MET À JOUR sa
+// fiche sans dupliquer ni casser le rattachement ; un joueur n'est
+// JAMAIS supprimé. Un contact sans email est ignoré (aucune clé de
+// rapprochement Player) ; un contact sans dept part avec dept null
+// (badge « à compléter dans Zoho », inaffectable en actif). Chaque
+// passage est journalisé (AuditLog ENVOI_JOUEURS + JoueurPushLog),
+// succès comme échec.
+
+export async function envoyerJoueursAuJeu(): Promise<void> {
+  const session = await auth();
+  if (!session) throw new Error("Session expirée : reconnectez-vous.");
+  const actor = session.user?.name ?? "administrateur";
+
+  let meta: Record<string, unknown> = {};
+  let crees = 0;
+  let misAJour = 0;
+  let sansEmail = 0;
+  let sansDept = 0;
+  let conflits = 0;
+  let totaux = 0;
+  try {
+    const contacts = await lireInvestisseursBalises();
+    totaux = contacts.length;
+    const jeu = prismaJeu();
+    for (const p of contacts) {
+      if (!p.email) {
+        sansEmail++;
+        continue;
+      }
+      if (!p.departement) sansDept++;
+      const existant = await jeu.joueurPotentiel.findUnique({
+        where: { zohoContactId: p.zohoContactId },
+      });
+      // R-CLB-7 : mise à jour de la fiche SANS toucher au statut du tampon
+      // (DISPONIBLE/AFFECTE/ECARTE) ni au rattachement (membres).
+      const data = {
+        nom: p.nom,
+        prenom: p.prenom,
+        email: p.email,
+        codeDept: p.departement,
+        ville: p.ville,
+        region: p.region,
+        source: p.source,
+      };
+      try {
+        if (existant) {
+          await jeu.joueurPotentiel.update({
+            where: { zohoContactId: p.zohoContactId },
+            data,
+          });
+          misAJour++;
+        } else {
+          await jeu.joueurPotentiel.create({
+            data: { zohoContactId: p.zohoContactId, ...data },
+          });
+          crees++;
+        }
+      } catch {
+        // Email déjà porté par un autre contact (contrainte @unique) : le
+        // contact est écarté du flux, compté, le reste continue.
+        conflits++;
+        continue;
+      }
+      // Journal du contrat : la ligne suit le DERNIER payload envoyé.
+      await prisma.joueurPushLog.upsert({
+        where: { zohoContactId: p.zohoContactId },
+        create: { zohoContactId: p.zohoContactId, payload: JSON.parse(JSON.stringify(p)) },
+        update: { payload: JSON.parse(JSON.stringify(p)), pushedAt: new Date() },
+      });
+    }
+    meta = { totaux, crees, misAJour, sansEmail, sansDept, conflits };
+  } catch (e) {
+    meta = {
+      totaux,
+      crees,
+      misAJour,
+      sansEmail,
+      sansDept,
+      conflits,
+      erreur: e instanceof Error ? e.message : String(e),
+    };
+    await prisma.auditLog.create({
+      data: {
+        action: "ENVOI_JOUEURS",
+        actor,
+        meta: JSON.parse(JSON.stringify(meta)),
+      },
+    });
+    throw new Error(e instanceof Error ? e.message : String(e));
+  }
+
+  await prisma.auditLog.create({
+    data: {
+      action: "ENVOI_JOUEURS",
+      actor,
+      meta: JSON.parse(JSON.stringify(meta)),
+    },
+  });
+
+  revalidatePath("/affaires/envoi");
+  revalidatePath("/clubs");
 }
