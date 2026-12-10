@@ -1,0 +1,377 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+
+import { auth } from "@/lib/auth";
+import { prismaJeu } from "@/lib/dbJeu";
+import {
+  departementParCode,
+  porteeEntre,
+  regionDe,
+} from "@/lib/departements";
+import BoHeader from "@/components/bo/BoHeader";
+import ClubsTabs from "@/components/bo/ClubsTabs";
+import JoueursKpis from "@/components/bo/JoueursKpis";
+import { affecterAffaire, retirerAffectation } from "@/app/clubs/actions";
+import {
+  annulerInvitation,
+  rattacherJoueur,
+  retirerRattachement,
+} from "@/app/clubs/joueurs/actions";
+
+// Console d'affectation CLB-6 (brique C6, spec v3.1 §9) : un seul écran
+// ADMINISTRATEUR pour piloter chaque club — affaires affectées (actions
+// C3 : affecter / retirer, R-CLB-1 à 5), membres et invitations (actions
+// C6 : rattacher / retirer / annuler, R-CLB-6 à 8) — plus la fedbox des
+// affaires fédérées : une affaire NATIONALE affectée à plusieurs clubs
+// (R-CLB-9) ; la souscription partagée entre clubs arrivera en C7.
+// Les pools du bas de chaque club proposent le stock d'affaires non
+// affectées et les joueurs du tampon du département, en mode SIMULATION
+// (R-CLB-2 : affectation libre, le badge « fédérée » est indicatif).
+
+function PillPortee({ portee }: { portee: string }) {
+  const cls =
+    portee === "LOCALE"
+      ? "clb-pill-loc"
+      : portee === "VOISINAGE"
+        ? "clb-pill-vois"
+        : "clb-pill-nat";
+  return <span className={`clb-pill ${cls}`}>{portee}</span>;
+}
+
+function PillStatutClub({ statut }: { statut: string }) {
+  if (statut === "ANIME") {
+    return <span className="clb-pill clb-pill-anime">ANIMÉ</span>;
+  }
+  if (statut === "ARCHIVE") {
+    return <span className="clb-pill clb-pill-arch">ARCHIVÉ</span>;
+  }
+  return <span className="clb-pill clb-pill-pros">PROSPECT</span>;
+}
+
+export default async function ConsolePage() {
+  const session = await auth();
+  if (!session) redirect("/login");
+  const who = session.user?.name ?? "Administrateur";
+
+  try {
+    const jeu = prismaJeu();
+    const [clubs, joueurs, affaires] = await Promise.all([
+      jeu.club.findMany({
+        orderBy: [{ codeDept: "asc" }, { nom: "asc" }],
+        include: {
+          affectations: { include: { affaire: true } },
+          membres: { include: { joueur: true } },
+          sessions: { orderBy: { createdAt: "asc" } },
+        },
+      }),
+      jeu.joueurPotentiel.findMany({
+        orderBy: [{ codeDept: "asc" }, { nom: "asc" }],
+      }),
+      jeu.readyDeal.findMany({ orderBy: { name: "asc" } }),
+    ]);
+
+    // Fedbox (R-CLB-9) : affaires NATIONALE partagées par plusieurs clubs.
+    const partagees = new Map<
+      string,
+      { nom: string; dept: string | null; clubs: string[] }
+    >();
+    for (const club of clubs) {
+      for (const a of club.affectations) {
+        if (a.portee !== "NATIONALE") continue;
+        const e =
+          partagees.get(a.affaireId) ??
+          { nom: a.affaire.name, dept: a.affaire.departement, clubs: [] };
+        if (!e.clubs.includes(club.nom)) e.clubs.push(club.nom);
+        partagees.set(a.affaireId, e);
+      }
+    }
+    const federees = [...partagees.values()].filter((e) => e.clubs.length >= 2);
+    const nbClubsParAffaire = new Map<string, number>();
+    for (const [id, e] of partagees) nbClubsParAffaire.set(id, e.clubs.length);
+
+    // KPI du tampon (partagé avec CLB-4).
+    const membresPrincipaux = new Set(
+      clubs
+        .flatMap((c) => c.membres)
+        .filter(
+          (m) => m.principal && m.statut !== "SORTI" && m.statut !== "BLOQUE",
+        )
+        .map((m) => m.joueurId),
+    );
+    const nbInvitations = clubs
+      .flatMap((c) => c.membres)
+      .filter((m) => !m.principal && m.statut === "INVITE").length;
+
+    return (
+      <>
+        <BoHeader who={who} />
+        <div className="bo-frame">
+          <ClubsTabs actif="console" />
+          <h1>
+            Console des clubs{" "}
+            <small>
+              écran CLB-6 — affectations, membres et invitations, club par club
+            </small>
+          </h1>
+
+          <JoueursKpis
+            tampon={joueurs.length}
+            disponibles={
+              joueurs.filter(
+                (j) => j.statut !== "ECARTE" && !membresPrincipaux.has(j.id),
+              ).length
+            }
+            membres={membresPrincipaux.size}
+            invitations={nbInvitations}
+            kyc={0}
+          />
+
+          {clubs.length === 0 ? (
+            <div className="card">
+              <p className="clb-vide">
+                Aucun club pour l&apos;instant — créer le premier club depuis
+                une fiche département de la carte (CLB-1 → CLB-2).
+              </p>
+            </div>
+          ) : (
+            <div className="clb6-cards">
+              {clubs.map((club) => {
+                const dept = departementParCode(club.codeDept);
+                const sessionLiee = club.sessions[0] ?? null;
+
+                const principaux = club.membres.filter(
+                  (m) => m.principal && m.statut !== "SORTI" && m.statut !== "BLOQUE",
+                );
+                const invites = club.membres.filter(
+                  (m) => !m.principal && m.statut === "INVITE",
+                );
+
+                // Pool du stock : affaires pas encore affectées à ce club,
+                // les plus proches d'abord (LOCALE, VOISINAGE, NATIONALE).
+                const pool = affaires
+                  .filter((a) => !club.affectations.some((x) => x.affaireId === a.id))
+                  .map((a) => ({ a, portee: porteeEntre(club.codeDept, a.departement) }))
+                  .sort((x, y) => x.portee.localeCompare(y.portee) || x.a.name.localeCompare(y.a.name));
+
+                // Pool du tampon : joueurs du dept disponibles.
+                const poolJoueurs = joueurs.filter(
+                  (j) => j.codeDept === club.codeDept && j.statut === "DISPONIBLE",
+                );
+
+                return (
+                  <div key={club.id} className="clb6-clubcard card">
+                    <h3>
+                      <Link href={`/clubs/club/${club.id}`}>{club.nom}</Link>{" "}
+                      <PillStatutClub statut={club.statut} />
+                    </h3>
+                    <div className="clb-frow-sub">
+                      {dept ? `${dept.nom} (${club.codeDept})` : club.codeDept}
+                      {club.ville ? ` · ${club.ville}` : ""} ·{" "}
+                      {regionDe(club.codeDept) ?? "région ?"} · horizon{" "}
+                      {club.horizonAnnee ?? "?"} · session :{" "}
+                      {sessionLiee ? sessionLiee.name : "aucune"}
+                    </div>
+
+                    <div className="clb6-colhead">
+                      Affaires affectées ({club.affectations.length})
+                    </div>
+                    {club.affectations.length === 0 ? (
+                      <p className="clb-vide">Aucune affaire affectée.</p>
+                    ) : (
+                      club.affectations.map((a) => {
+                        const federee = a.portee === "NATIONALE" &&
+                          (nbClubsParAffaire.get(a.affaireId) ?? 0) >= 2;
+                        return (
+                          <div key={a.id} className="clb-frow">
+                            {a.affaire.favourite ? (
+                              <span className="clb-fav" title="coup de cœur" />
+                            ) : (
+                              <span className="clb-aff-mark" />
+                            )}
+                            <div className="clb-frow-main">
+                              <strong>{a.affaire.name}</strong>
+                              <span className="clb-frow-sub">
+                                {a.affaire.departement
+                                  ? `${departementParCode(a.affaire.departement)?.nom ?? a.affaire.departement} (${a.affaire.departement})`
+                                  : "sans département"}
+                              </span>
+                            </div>
+                            <div className="clb-frow-acts">
+                              {federee && (
+                                <span className="clb-pill clb-pill-nat">FÉDÉRÉE</span>
+                              )}
+                              <PillPortee portee={a.portee} />
+                              <form action={retirerAffectation}>
+                                <input type="hidden" name="affectationId" value={a.id} />
+                                <button className="clb-btn-min retirer" type="submit">
+                                  Retirer
+                                </button>
+                              </form>
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+
+                    {pool.length > 0 && (
+                      <>
+                        <div className="clb6-colhead">Ajouter une affaire du stock</div>
+                        <form action={affecterAffaire} className="clb-frow-act">
+                          <input type="hidden" name="clubId" value={club.id} />
+                          <select name="affaireId" className="clb-field-large">
+                            {pool.map(({ a, portee }) => (
+                              <option key={a.id} value={a.id}>
+                                {a.name} —{" "}
+                                {a.departement
+                                  ? `${departementParCode(a.departement)?.nom ?? a.departement} (${a.departement})`
+                                  : "sans dept"}{" "}
+                                ({portee})
+                              </option>
+                            ))}
+                          </select>
+                          <button className="clb-btn-min" type="submit">
+                            + Affecter
+                          </button>
+                        </form>
+                      </>
+                    )}
+
+                    <div className="clb6-colhead">
+                      Membres ({principaux.length}
+                      {invites.length > 0 ? ` + ${invites.length} inv.` : ""})
+                    </div>
+                    {principaux.length + invites.length === 0 ? (
+                      <p className="clb-vide">
+                        Aucun membre — rattacher un joueur du tampon ci-dessous.
+                      </p>
+                    ) : (
+                      <>
+                        {principaux.map((m) => (
+                          <div key={m.id} className="clb-frow">
+                            <span className="clb-joueur-mark" />
+                            <div className="clb-frow-main">
+                              <Link href={`/clubs/joueurs/${m.joueurId}`}>
+                                {[m.joueur.prenom, m.joueur.nom].filter(Boolean).join(" ")}
+                              </Link>
+                              <span className="clb-frow-sub">
+                                {m.joueur.ville ?? "ville ?"}
+                              </span>
+                            </div>
+                            <span className="clb-pill clb-pill-aff">PRINCIPAL</span>
+                            <form action={retirerRattachement}>
+                              <input type="hidden" name="membreId" value={m.id} />
+                              <button className="clb-btn-min retirer" type="submit">
+                                Retirer
+                              </button>
+                            </form>
+                          </div>
+                        ))}
+                        {invites.map((m) => (
+                          <div key={m.id} className="clb-frow">
+                            <span className="clb-joueur-mark" />
+                            <div className="clb-frow-main">
+                              <Link href={`/clubs/joueurs/${m.joueurId}`}>
+                                {[m.joueur.prenom, m.joueur.nom].filter(Boolean).join(" ")}
+                              </Link>
+                              <span className="clb-frow-sub">invitation en attente</span>
+                            </div>
+                            <span className="clb-pill clb-pill-inv">INVITÉ</span>
+                            <form action={annulerInvitation}>
+                              <input type="hidden" name="membreId" value={m.id} />
+                              <button className="clb-btn-min retirer" type="submit">
+                                Annuler
+                              </button>
+                            </form>
+                          </div>
+                        ))}
+                      </>
+                    )}
+
+                    {club.statut !== "ARCHIVE" && (
+                      <>
+                        <div className="clb6-colhead">
+                          Rattacher depuis le tampon du département
+                        </div>
+                        {poolJoueurs.length === 0 ? (
+                          <p className="clb-vide">
+                            Aucun joueur disponible sur ce département.
+                          </p>
+                        ) : (
+                          <form action={rattacherJoueur} className="clb-frow-act">
+                            <input type="hidden" name="clubId" value={club.id} />
+                            <select name="joueurId" className="clb-field-large">
+                              {poolJoueurs.map((j) => (
+                                <option key={j.id} value={j.id}>
+                                  {[j.prenom, j.nom].filter(Boolean).join(" ")} —{" "}
+                                  {j.ville ?? "ville ?"}
+                                </option>
+                              ))}
+                            </select>
+                            <button className="clb-btn-min" type="submit">
+                              + Rattacher
+                            </button>
+                          </form>
+                        )}
+                      </>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {federees.length > 0 && (
+            <div className="clb6-fedbox card">
+              <h2>Affaires fédérées ({federees.length})</h2>
+              {federees.map((e) => (
+                <div key={e.nom} className="clb-frow">
+                  <span className="clb-aff-mark" />
+                  <div className="clb-frow-main">
+                    <strong>{e.nom}</strong>
+                    <span className="clb-frow-sub">
+                      partagée par {e.clubs.length} clubs : {e.clubs.join(", ")}
+                    </span>
+                  </div>
+                  <span className="clb-pill clb-pill-nat">FÉDÉRÉE</span>
+                </div>
+              ))}
+              <p className="clb-note">
+                R-CLB-9 : la souscription d&apos;une affaire fédérée sera
+                partagée entre les clubs qui l&apos;ont affectée — règle
+                transportée avec la brique C7 (affaires fédérées et animateurs).
+              </p>
+            </div>
+          )}
+
+          <p className="clb-note">
+            Mode SIMULATION : les affectations et rattachements sont libres
+            (R-CLB-2), la portée se déduit de la géographie (R-CLB-1) et le
+            badge FÉDÉRÉE signale une affaire NATIONALE partagée par plusieurs
+            clubs. La bascule en mode ACTIF (R-CLB-10) exigera des affaires
+            confirmées et des KYC validés (brique C8).
+          </p>
+        </div>
+      </>
+    );
+  } catch (error) {
+    return (
+      <>
+        <BoHeader who={who} />
+        <div className="bo-frame">
+          <ClubsTabs actif="console" />
+          <h1>
+            Console des clubs <small>écran CLB-6</small>
+          </h1>
+          <div className="demo-note">
+            Base du jeu non joignable — vérifier <b>GAME_DATABASE_URL</b> dans
+            le fichier .env (la base SylvaGreen Club doit tourner : docker
+            compose up -d du repo sylvagreen-club-v3, port 5433) puis relancer
+            npm run dev.
+            <br />
+            Détail : {String(error).slice(0, 300)}
+          </div>
+        </div>
+      </>
+    );
+  }
+}

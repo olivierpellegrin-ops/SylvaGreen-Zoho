@@ -100,6 +100,7 @@ model ClubSession {
   resetAt           DateTime?
   clubId            String?
   club              Club? @relation(fields: [clubId], references: [id])
+  memberships       Membership[]
 }
 
 model ClubAffaire {
@@ -171,4 +172,68 @@ model ReadyDeal {
   pushedAt             DateTime    @default(now())
   editedAt             DateTime?
   affectations         ClubAffaire[]
+}
+
+// ---------------------------------------------------------------------------
+// Brique C6 (spec v3.1 §5, rapprochement email) : LECTURE SEULE des comptes
+// joueurs du jeu — User, Membership, Position. Le BO n'écrit JAMAIS ces
+// tables : les inscriptions et les parties vivent côté jeu (repo
+// sylvagreen-club-v3). Elles servent uniquement au rapprochement email
+// JoueurPotentiel ↔ User (fiche CLB-5 : espace investisseur, sessions
+// jouées). Sous-ensemble minimal : les champs non utiles au BO (mot de
+// passe, préférences, trésorerie…) ne sont pas déclarés — Prisma ne
+// sélectionne que ce qui est demandé, la divergence est donc inoffensive.
+// ---------------------------------------------------------------------------
+
+enum Role {
+  PLAYER
+  ANIMATOR
+  ADMIN
+}
+
+enum PositionStatus {
+  ACTIVE
+  CLOSED
+  LOST
+}
+
+// Compte joueur inscrit côté jeu (le rapprochement se fait par email).
+model User {
+  id          String       @id @default(cuid())
+  email       String       @unique
+  firstName   String
+  lastName    String
+  phone       String?
+  role        Role         @default(PLAYER)
+  consentAt   DateTime?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  memberships Membership[]
+}
+
+// Adhésion d'un compte à une session de club (enveloppe de départ et
+// trésorerie non déclarées : hors périmètre BO).
+model Membership {
+  id        String       @id @default(cuid())
+  userId    String
+  sessionId String
+  joinedAt  DateTime     @default(now())
+  user      User         @relation(fields: [userId], references: [id])
+  session   ClubSession  @relation(fields: [sessionId], references: [id])
+  positions Position[]
+
+  @@unique([userId, sessionId])
+}
+
+// Position prise par un joueur sur une affaire du catalogue de la
+// session. dealId SANS relation : le modèle Deal du jeu n'est pas
+// déclaré ici (le BO n'affiche que le nombre de positions jouées).
+model Position {
+  id            String         @id @default(cuid())
+  dealId        String
+  membershipId  String
+  investedCents Int
+  takenAtStep   Int
+  status        PositionStatus @default(ACTIVE)
+  membership    Membership     @relation(fields: [membershipId], references: [id])
 }

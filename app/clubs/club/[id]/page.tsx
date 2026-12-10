@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prismaJeu } from "@/lib/dbJeu";
 import BoHeader from "@/components/bo/BoHeader";
+import ClubsTabs from "@/components/bo/ClubsTabs";
 import { departementParCode, porteeEntre } from "@/lib/departements";
 import {
   affecterAffaire,
@@ -110,6 +111,7 @@ export default async function FicheClubPage({
       <>
         <BoHeader who={who} />
         <div className="bo-frame">
+          <ClubsTabs actif="carte" />
           <Link className="clb-retour" href={`/clubs/dept/${club.codeDept}`}>
             ← Fiche département {club.codeDept}
           </Link>
@@ -285,8 +287,8 @@ export default async function FicheClubPage({
               <h2>Membres ({membres.length})</h2>
               {membres.length === 0 ? (
                 <p className="clb-vide">
-                  Aucun membre — le rattachement des joueurs du tampon
-                  arrive avec la brique C6 (R-CLB-6 à 8).
+                  Aucun membre — rattacher un joueur du tampon (R-CLB-6 à 8)
+                  depuis l&apos;écran CLB-4.
                 </p>
               ) : (
                 membres.map((m) => (
@@ -305,6 +307,14 @@ export default async function FicheClubPage({
                   </div>
                 ))
               )}
+              <div className="clb-frow-act">
+                <Link
+                  className="clb-lien"
+                  href={`/clubs/joueurs?dept=${club.codeDept}`}
+                >
+                  Rattacher un joueur du tampon →
+                </Link>
+              </div>
               <h2 className="clb-h2-suite">Sessions ({sessionLiee ? 1 : 0})</h2>
               {sessionLiee ? (
                 <div className="clb-frow">
@@ -349,6 +359,7 @@ export default async function FicheClubPage({
       <>
         <BoHeader who={who} />
         <div className="bo-frame">
+          <ClubsTabs actif="carte" />
           <Link className="clb-retour" href="/clubs">
             ← Carte des clubs
           </Link>

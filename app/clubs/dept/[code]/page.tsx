@@ -4,12 +4,19 @@ import { notFound, redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prismaJeu } from "@/lib/dbJeu";
 import BoHeader from "@/components/bo/BoHeader";
+import ClubsTabs from "@/components/bo/ClubsTabs";
 import { departementParCode, voisinsDe } from "@/lib/departements";
 import {
   affecterAffaire,
   creerClub,
   retirerAffectation,
 } from "@/app/clubs/actions";
+import {
+  ecarterJoueur,
+  rattacherJoueur,
+  restaurerJoueur,
+  retirerRattachement,
+} from "@/app/clubs/joueurs/actions";
 
 // Fiche département CLB-2 (brique C3, spec clubs v3.1 §9) — écran de
 // pilotage ADMINISTRATEUR (D-CLB0b) ouvert depuis le panneau latéral
@@ -103,11 +110,21 @@ export default async function FicheDeptPage({
     for (const m of membresClubs) {
       nbMembresParClub.set(m.clubId, (nbMembresParClub.get(m.clubId) ?? 0) + 1);
     }
-    // Club de rattachement de chaque joueur du dept (C6 : consultation).
-    const clubParJoueur = new Map<string, string>();
+    // Rattachement de chaque joueur du dept (C6 : affichage + retrait) —
+    // le membre PRINCIPAL prime sur les invitations en attente.
+    const membreParJoueur = new Map<string, (typeof membresJoueurs)[number]>();
     for (const m of membresJoueurs) {
-      if (!clubParJoueur.has(m.joueurId)) clubParJoueur.set(m.joueurId, m.club.nom);
+      if (m.principal || !membreParJoueur.has(m.joueurId)) {
+        membreParJoueur.set(m.joueurId, m);
+      }
     }
+
+    // Club de rattachement par défaut du dept (R-CLB-6) : premier ANIME,
+    // sinon premier club non archivé.
+    const clubRattachement =
+      clubs.filter((c) => c.statut !== "ARCHIVE").find((c) => c.statut === "ANIME") ??
+      clubs.find((c) => c.statut !== "ARCHIVE") ??
+      null;
 
     // Affectations indexées par affaire puis par club : boutons
     // Affecter/Retirer du volet Affaires.
@@ -132,6 +149,7 @@ export default async function FicheDeptPage({
       <>
         <BoHeader who={who} />
         <div className="bo-frame">
+          <ClubsTabs actif="carte" />
           <Link className="clb-retour" href="/clubs">
             ← Carte des clubs
           </Link>
@@ -309,7 +327,7 @@ export default async function FicheDeptPage({
               )}
             </div>
 
-            {/* ----- Volet Joueurs (lecture seule en C3) ----- */}
+            {/* ----- Volet Joueurs : rattachement C6 (R-CLB-6 à 8) ----- */}
             <div className="card">
               <h2>Joueurs en tampon ({joueursDept.length})</h2>
               {joueursDept.length === 0 ? (
@@ -319,28 +337,81 @@ export default async function FicheDeptPage({
                   alimentera le tampon.
                 </p>
               ) : (
-                joueursDept.map((j) => (
-                  <div key={j.id} className="clb-frow">
-                    <span className="clb-joueur-mark" />
-                    <div className="clb-frow-main">
-                      <strong>{[j.prenom, j.nom].filter(Boolean).join(" ")}</strong>
-                      <span className="clb-frow-sub">
-                        {(j.ville ?? "ville ?") + (j.source ? ` · ${j.source}` : "")}
-                      </span>
-                      <span className={clubParJoueur.has(j.id) ? "clb-row-club" : "clb-row-libre"}>
-                        {clubParJoueur.has(j.id)
-                          ? `membre de ${clubParJoueur.get(j.id)}`
-                          : j.statut === "ECARTE"
-                            ? "écarté"
-                            : "disponible"}
-                      </span>
+                joueursDept.map((j) => {
+                  const membre = membreParJoueur.get(j.id);
+                  return (
+                    <div key={j.id} className="clb-frow">
+                      <span className="clb-joueur-mark" />
+                      <div className="clb-frow-main">
+                        <Link href={`/clubs/joueurs/${j.id}`}>
+                          {[j.prenom, j.nom].filter(Boolean).join(" ")}
+                        </Link>
+                        <span className="clb-frow-sub">
+                          {(j.ville ?? "ville ?") + (j.source ? ` · ${j.source}` : "")}
+                        </span>
+                        <span className={membre ? "clb-row-club" : "clb-row-libre"}>
+                          {membre
+                            ? `membre de ${membre.club.nom}`
+                            : j.statut === "ECARTE"
+                              ? "écarté"
+                              : "disponible"}
+                        </span>
+                      </div>
+                      <div className="clb-frow-acts">
+                        {j.statut === "ECARTE" ? (
+                          <form action={restaurerJoueur}>
+                            <input type="hidden" name="joueurId" value={j.id} />
+                            <button className="clb-btn-min" type="submit">
+                              Restaurer
+                            </button>
+                          </form>
+                        ) : membre ? (
+                          <>
+                            <form action={retirerRattachement}>
+                              <input type="hidden" name="membreId" value={membre.id} />
+                              <button className="clb-btn-min retirer" type="submit">
+                                Retirer du club
+                              </button>
+                            </form>
+                            <form action={ecarterJoueur}>
+                              <input type="hidden" name="joueurId" value={j.id} />
+                              <button className="clb-btn-min retirer" type="submit">
+                                Écarter
+                              </button>
+                            </form>
+                          </>
+                        ) : clubRattachement ? (
+                          <>
+                            <form action={rattacherJoueur}>
+                              <input type="hidden" name="joueurId" value={j.id} />
+                              <input
+                                type="hidden"
+                                name="clubId"
+                                value={clubRattachement.id}
+                              />
+                              <button className="clb-btn-min" type="submit">
+                                Rattacher à {clubRattachement.nom}
+                              </button>
+                            </form>
+                            <form action={ecarterJoueur}>
+                              <input type="hidden" name="joueurId" value={j.id} />
+                              <button className="clb-btn-min retirer" type="submit">
+                                Écarter
+                              </button>
+                            </form>
+                          </>
+                        ) : null}
+                      </div>
                     </div>
-                  </div>
-                ))
+                  );
+                })
               )}
               <p className="clb-note">
-                Rattachement des joueurs aux clubs (R-CLB-6 à 8) : brique C6.
-                Un joueur n&apos;est jamais supprimé du tampon (R-CLB-7).
+                Un joueur est rattaché à un seul club principal (R-CLB-6),
+                celui de son département par défaut ; les invitations vers
+                d&apos;autres clubs se posent depuis sa fiche ou le tampon
+                complet (R-CLB-8, sans envoi d&apos;email avant la brique C10).
+                Un joueur écarté n&apos;est jamais supprimé du tampon (R-CLB-7).
               </p>
             </div>
           </div>
@@ -352,6 +423,7 @@ export default async function FicheDeptPage({
       <>
         <BoHeader who={who} />
         <div className="bo-frame">
+          <ClubsTabs actif="carte" />
           <Link className="clb-retour" href="/clubs">
             ← Carte des clubs
           </Link>
