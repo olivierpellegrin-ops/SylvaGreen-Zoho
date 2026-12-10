@@ -363,3 +363,44 @@ export async function restaurerJoueur(formData: FormData): Promise<void> {
 
   revaluerJoueur(joueurId, joueur.codeDept, null);
 }
+
+// C8 (R-CLB-10, D-CLB7) : valider le KYC d'un joueur du tampon —
+// l'administrateur confirme la transition SOUMIS → VALIDE du compte
+// User rapproché par email (§5), après contrôle de l'identité. Le
+// contrôle réel du prestataire externe (vérification de l'IBAN et
+// des pièces) est hors périmètre : l'IBAN du jeu reste une simulation.
+export async function validerKycJoueur(formData: FormData): Promise<void> {
+  await administrateur();
+  const joueurId = String(formData.get("joueurId") ?? "");
+  if (!joueurId) throw new Error("Joueur cible manquant.");
+
+  const jeu = prismaJeu();
+  const joueur = await jeu.joueurPotentiel.findUnique({
+    where: { id: joueurId },
+  });
+  if (!joueur) throw new Error("Joueur introuvable dans le tampon.");
+
+  const user = await jeu.user.findFirst({
+    where: { email: { equals: joueur.email, mode: "insensitive" } },
+  });
+  if (!user) {
+    throw new Error(
+      "Aucun compte joueur rapproché par email : le joueur doit d'abord s'inscrire côté jeu.",
+    );
+  }
+  if (user.kycStatut === "VALIDE") return; // déjà validé : idempotent
+  if (user.kycStatut !== "SOUMIS") {
+    throw new Error(
+      "KYC non soumis : le joueur saisit son IBAN depuis ses paramètres côté jeu.",
+    );
+  }
+
+  // Stub prestataire (D-CLB7) : la vérification réelle de l'IBAN et
+  // des pièces se branchera ici ; la validation manuelle pose la date.
+  await jeu.user.update({
+    where: { id: user.id },
+    data: { kycStatut: "VALIDE", kycValideAt: new Date() },
+  });
+
+  revaluerJoueur(joueurId, joueur.codeDept, null);
+}

@@ -66,7 +66,7 @@ export default async function ConsolePage() {
 
   try {
     const jeu = prismaJeu();
-    const [clubs, joueurs, affaires, souscriptions] = await Promise.all([
+    const [clubs, joueurs, affaires, souscriptions, usersKyc] = await Promise.all([
       jeu.club.findMany({
         orderBy: [{ codeDept: "asc" }, { nom: "asc" }],
         include: {
@@ -83,6 +83,11 @@ export default async function ConsolePage() {
       jeu.souscription.groupBy({
         by: ["affaireId"],
         _sum: { montantCents: true },
+      }),
+      // C8 : comptes KYC validés (rapprochement email du tampon).
+      jeu.user.findMany({
+        where: { kycStatut: "VALIDE" },
+        select: { email: true },
       }),
     ]);
 
@@ -138,6 +143,12 @@ export default async function ConsolePage() {
       .flatMap((c) => c.membres)
       .filter((m) => !m.principal && m.statut === "INVITE").length;
 
+    // C8 : KPI KYC (R-CLB-10) : joueurs du tampon dont le compte
+    // rapproché par email a un KYC validé (validation en CLB-5).
+    const nbKyc = joueurs.filter((j) =>
+      usersKyc.some((u) => u.email.toLowerCase() === j.email.toLowerCase()),
+    ).length;
+
     return (
       <>
         <BoHeader who={who} />
@@ -159,7 +170,7 @@ export default async function ConsolePage() {
             }
             membres={membresPrincipaux.size}
             invitations={nbInvitations}
-            kyc={0}
+            kyc={nbKyc}
           />
 
           {clubs.length === 0 ? (

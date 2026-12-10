@@ -305,6 +305,28 @@ message « base du jeu non joignable », le reste du BO fonctionne.
   gagne `AnimateurPotentiel`/`Souscription`), puis `npm run dev`. Côté jeu
   (v3.8.0) : `git pull` + `npm install` + `npm run db:push` + `npm run db:seed`
   (3 animateurs de démo dont Chastang, EN_POSTE sur le club Corrèze).
+- **C8 FAITE (brique « Clubs investisseurs », spec v3.1 §9/§8 — vitrine régionale
+  et KYC)** : parcours KYC du joueur (R-CLB-10, D-CLB7) sur les champs posés côté
+  jeu en v3.9.0. **Schéma** (`prisma/jeu.prisma`, copie conforme, AUCUNE migration,
+  JAMAIS de db push) : enum `KycStatut` (A_COMPLETER/SOUMIS/VALIDE) et champs
+  `kycStatut`/`kycIban`/`kycSoumisAt`/`kycValideAt` sur `User` (l'IBAN reste un IBAN
+  de simulation tant que le prestataire externe n'est pas branché). **Action**
+  `validerKycJoueur` (joueurs/actions.ts) : l'administrateur confirme la transition
+  SOUMIS → VALIDE du compte User rapproché par email (§5), `kycValideAt` posé,
+  idempotent, refus explicite si le compte n'existe pas ou si le KYC n'est pas
+  SOUMIS (stub prestataire en commentaire). **Fiche CLB-5** : étape 4 du stepper et
+  ligne KYC/IBAN réelles (statut, dates de soumission/validation), bouton « Valider
+  le KYC » quand le joueur a soumis, bandeau R-CLB-10 réel (condition de CE joueur,
+  pas de compte → compte à créer). **KPI KYC réel** sur CLB-4 et CLB-6 (compteur
+  partagé JoueursKpis) : joueurs du tampon dont le compte rapproché par email a un
+  KYC VALIDÉ ; colonne KYC de CLB-4 réelle (pill VALIDÉ/SOUMIS, « à compléter »,
+  « — » sans compte rapproché). La vitrine régionale CLB-V (spec §9) est livrée
+  CÔTÉ JEU (page Vitrine du front-office, v3.9.0) : le BO n'en porte pas d'écran,
+  il lit les mêmes données (note dans ClubsTabs et fiche CLB-5). Après `git pull` :
+  `npm install` requis (double `prisma generate` : le client du jeu gagne
+  `KycStatut` et les champs `kyc*` de `User`), puis `npm run dev`. Côté jeu
+  (v3.9.0) : `git pull` + `npm install` + `npm run db:push` + `npm run dev` (PAS de
+  re-seed : le KYC naît A_COMPLETER).
 - **A6 FAITE** : critères modulables + durcissement — écran Critères & administration réel :
   formulaire des 8 poids (PoidsForm, composant client : total en DIRECT, bouton bloqué tant
   que le total ne fait pas 20, chaque poids entier 0..6), action serveur enregistrerPoids

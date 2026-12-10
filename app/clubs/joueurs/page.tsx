@@ -56,13 +56,20 @@ export default async function JoueursPage({
 
   try {
     const jeu = prismaJeu();
-    const [joueurs, membres, clubs] = await Promise.all([
+    const [joueurs, membres, clubs, users] = await Promise.all([
       jeu.joueurPotentiel.findMany({
         orderBy: [{ codeDept: "asc" }, { nom: "asc" }],
       }),
       jeu.clubMembre.findMany({ include: { club: true } }),
       jeu.club.findMany({ orderBy: [{ codeDept: "asc" }, { nom: "asc" }] }),
+      // C8 : comptes du jeu pour le statut KYC (rapprochement email).
+      jeu.user.findMany({ select: { email: true, kycStatut: true } }),
     ]);
+
+    // C8 : statut KYC par joueur (rapprochement email, §5) — la
+    // validation SOUMIS → VALIDE se pose sur la fiche CLB-5.
+    const kycParEmail = new Map<string, string>();
+    for (const u of users) kycParEmail.set(u.email.toLowerCase(), u.kycStatut);
 
     // Index mémoire (le tampon reste petit : la prospection alimente
     // quelques dizaines de lignes au plus) : membres par joueur, clubs
@@ -97,6 +104,9 @@ export default async function JoueursPage({
     const kpiMembres = joueurs.filter((j) => principalDe(j.id)).length;
     const kpiInvitations = membres.filter(
       (m) => !m.principal && m.statut === "INVITE",
+    ).length;
+    const kpiKyc = joueurs.filter(
+      (j) => kycParEmail.get(j.email.toLowerCase()) === "VALIDE",
     ).length;
     const kpiDisponibles = joueurs.filter(
       (j) => j.statut !== "ECARTE" && !principalDe(j.id),
@@ -155,7 +165,7 @@ export default async function JoueursPage({
             disponibles={kpiDisponibles}
             membres={kpiMembres}
             invitations={kpiInvitations}
-            kyc={0}
+            kyc={kpiKyc}
           />
 
           <form className="clb4-bar" action="/clubs/joueurs" method="get">
@@ -232,6 +242,7 @@ export default async function JoueursPage({
                         null;
                       const principal = principalDe(j.id);
                       const invits = invitationsDe(j.id);
+                      const kyc = kycParEmail.get(j.email.toLowerCase()) ?? null;
                       return (
                         <tr key={j.id}>
                           <td>
@@ -274,7 +285,21 @@ export default async function JoueursPage({
                               "—"
                             )}
                           </td>
-                          <td className="clb4-na">—</td>
+                          <td>
+                            {kyc === "VALIDE" ? (
+                              <span className="clb-pill clb-pill-aff">
+                                VALIDÉ
+                              </span>
+                            ) : kyc === "SOUMIS" ? (
+                              <span className="clb-pill clb-pill-inv">
+                                SOUMIS
+                              </span>
+                            ) : kyc ? (
+                              <span className="clb4-na">à compléter</span>
+                            ) : (
+                              <span className="clb4-na">—</span>
+                            )}
+                          </td>
                           <td className="clb4-acts">
                             {j.statut === "ECARTE" ? (
                               <button
@@ -382,9 +407,10 @@ export default async function JoueursPage({
             club sans envoi d&apos;email (R-CLB-8, brique C10) ; Écarter retire
             les rattachements SANS jamais supprimer la fiche du tampon
             (R-CLB-7). Un joueur sans département se complète côté Zoho puis
-            re-pousse par le bouton d&apos;envoi. La colonne KYC attend la
-            validation d&apos;identité (brique C8, barrière du mode actif
-            R-CLB-10).
+            re-pousse par le bouton d&apos;envoi. La colonne KYC reflète le
+            statut du compte rapproché par email (C8) : l&apos;administrateur
+            valide la transition SOUMIS → VALIDE depuis la fiche joueur
+            CLB-5 (barrière du mode actif R-CLB-10).
           </p>
         </div>
       </>
