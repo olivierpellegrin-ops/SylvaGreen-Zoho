@@ -131,7 +131,7 @@ export default async function EnvoiPage() {
               </thead>
               <tbody>
                 {joueursPousses.map((l) => {
-                  const p = l.payload as PayloadJoueur;
+                  const p = l.payload as unknown as PayloadJoueur;
                   return (
                     <tr key={l.id}>
                       <td>
