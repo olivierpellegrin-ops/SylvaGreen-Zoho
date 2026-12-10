@@ -149,8 +149,8 @@ export default async function FicheDeptPage({
       <>
         <BoHeader who={who} />
         <div className="bo-frame">
-          <ClubsTabs actif="carte" />
-          <Link className="clb-retour" href="/clubs">
+          <ClubsTabs actif="fiche" />
+          <Link className="clb-retour" href="/affaires">
             ← Carte des clubs
           </Link>
           <h1>
@@ -423,8 +423,8 @@ export default async function FicheDeptPage({
       <>
         <BoHeader who={who} />
         <div className="bo-frame">
-          <ClubsTabs actif="carte" />
-          <Link className="clb-retour" href="/clubs">
+          <ClubsTabs actif="fiche" />
+          <Link className="clb-retour" href="/affaires">
             ← Carte des clubs
           </Link>
           <h1>

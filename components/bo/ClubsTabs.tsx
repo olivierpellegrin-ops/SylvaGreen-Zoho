@@ -3,10 +3,11 @@ import Link from "next/link";
 // Sous-navigation 2 couches des onglets « Clubs » (v3.1bis) : la première
 // couche (BO Header) mène à /clubs ; cette seconde couche ouvre les
 // écrans de pilotage des clubs investisseurs :
-//   - Carte (CLB-1)        → /clubs
 //   - Tampon joueurs (CLB-4) → /clubs/joueurs
 //   - Animateurs (ADM-1)   → /clubs/animateurs
 //   - Console (CLB-6)     → /clubs/console
+// La carte des clubs (CLB-1) vit depuis la fusion v3.1 sur l'écran
+// d'accueil (/affaires) : /clubs redirige vers /clubs/joueurs.
 // Les fiches CLB-2/3/5 et ADM-2 sont des détours depuis ces écrans et ne
 // portent pas d'onglet. Composant SERVEUR pur : l'onglet actif est passé en
 // prop par chaque page (pas de usePathname, pas de JS client).
@@ -16,7 +17,6 @@ import Link from "next/link";
 // données.
 
 const ONGLETS: { id: string; href: string; label: string }[] = [
-  { id: "carte", href: "/clubs", label: "Carte" },
   { id: "joueurs", href: "/clubs/joueurs", label: "Tampon joueurs" },
   { id: "animateurs", href: "/clubs/animateurs", label: "Animateurs" },
   { id: "console", href: "/clubs/console", label: "Console" },

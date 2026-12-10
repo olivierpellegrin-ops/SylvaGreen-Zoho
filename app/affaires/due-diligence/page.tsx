@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
+import AffairesMetrics from "@/components/bo/AffairesMetrics";
 import AffairesTabs from "@/components/bo/AffairesTabs";
 import BoHeader from "@/components/bo/BoHeader";
 import AutoRefresh from "@/components/bo/AutoRefresh";
@@ -43,6 +44,7 @@ export default async function DueDiligencePage() {
     <>
       <BoHeader who={session.user?.name ?? "Administrateur"} />
       <div className="bo-frame">
+        <AffairesMetrics />
         <AffairesTabs actif="diligence" />
         <h1>
           Due diligence IA{" "}

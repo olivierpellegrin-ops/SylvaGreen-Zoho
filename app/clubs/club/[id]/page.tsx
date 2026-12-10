@@ -175,7 +175,7 @@ export default async function FicheClubPage({
       <>
         <BoHeader who={who} />
         <div className="bo-frame">
-          <ClubsTabs actif="carte" />
+          <ClubsTabs actif="fiche" />
           <Link className="clb-retour" href={`/clubs/dept/${club.codeDept}`}>
             ← Fiche département {club.codeDept}
           </Link>
@@ -529,8 +529,8 @@ export default async function FicheClubPage({
       <>
         <BoHeader who={who} />
         <div className="bo-frame">
-          <ClubsTabs actif="carte" />
-          <Link className="clb-retour" href="/clubs">
+          <ClubsTabs actif="fiche" />
+          <Link className="clb-retour" href="/affaires">
             ← Carte des clubs
           </Link>
           <h1>
