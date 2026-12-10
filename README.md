@@ -141,6 +141,24 @@ message « base du jeu non joignable », le reste du BO fonctionne.
   — localement la stack SylvaGreen Club sur 5433), puis `npx prisma generate
   --schema prisma/jeu.prisma` (ou `npm install`, postinstall le fait). Ne JAMAIS
   lancer `prisma db push --schema prisma/jeu.prisma` : la base du jeu appartient au jeu.
+- **C3 FAITE (brique « Clubs investisseurs », spec v3.1 §7/§8/§9 — D-CLB0b)** : fiches
+  CLB-2 (département, `/clubs/dept/[code]`) et CLB-3 (club, `/clubs/club/[id]`)
+  ouvertes depuis le panneau latéral de la carte. Actions serveur
+  (`app/clubs/actions.ts`, écritures dans la base du jeu via `prismaJeu`) :
+  **créer un club** (naît PROSPECT, §7 étape 3), **éditer un club** (ville, année
+  visée, statut PROSPECT/ANIME/ARCHIVE), **affecter une affaire** au club
+  (portée DÉDUITE de la géographie R-CLB-1 via `porteeEntre` — LOCALE = même
+  dept, VOISINAGE = limitrophes, NATIONALE = le reste ; idempotence R-CLB-4
+  par upsert sur `@@unique([clubId, affaireId, mode])` ; mode SIMULATION,
+  la bascule actif est un changement de JeuMode, spec §10) et **retirer une
+  affectation** (réversible tant qu'aucune session n'a consommé — garde en C4).
+  CLB-2 : trois volets (Clubs avec création, Affaires du dept avec
+  Affecter/Retirer par club + affectations croisées hors dept, Joueurs du
+  tampon en lecture seule — rattachement en C6). CLB-3 : identité + édition,
+  affaires affectées triées portée puis note /20, affectation depuis le stock
+  (portée en préfixe d'option), membres et sessions en consultation (C4/C6).
+  La carte CLB-1 mène aux fiches (lien « Fiche département », clubs cliquables).
+  Aucun changement de schéma : `git pull` puis `npm run dev` suffisent.
 - **A6 FAITE** : critères modulables + durcissement — écran Critères & administration réel :
   formulaire des 8 poids (PoidsForm, composant client : total en DIRECT, bouton bloqué tant
   que le total ne fait pas 20, chaque poids entier 0..6), action serveur enregistrerPoids
