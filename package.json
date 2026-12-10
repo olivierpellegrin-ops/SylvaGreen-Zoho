@@ -1,13 +1,13 @@
 {
   "name": "sylvagreen-zoho-backoffice",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "scripts": {
     "dev": "next dev -p 4000",
     "start": "next start -p 4000",
     "build": "next build",
     "typecheck": "tsc --noEmit",
-    "postinstall": "prisma generate",
+    "postinstall": "prisma generate && prisma generate --schema prisma/jeu.prisma",
     "db:push": "prisma db push",
     "db:seed": "tsx prisma/seed.ts"
   },

@@ -12,6 +12,7 @@ const TABS: { href: string; label: string }[] = [
   { href: "/affaires/a-simuler", label: "Affaires à simuler" },
   { href: "/affaires/envoi", label: "Envoi" },
   { href: "/affaires/criteres", label: "Critères" },
+  { href: "/clubs", label: "Clubs" },
 ];
 
 // Header + navigation transposés de la maquette (header.maq + nav.tabs).
