@@ -6,12 +6,13 @@ import { signOut } from "next-auth/react";
 
 // Navigation deux couches (v3.1bis, maquette « BO Zoho fusionné avec la
 // carte ») : la PREMIÈRE couche ci-dessous mène aux sections du
-// back-office — Accueil (BOA-1), Affaires (le flux complet, détaillé
-// par la seconde couche AffairesTabs : Tampon Zoho, Due Diligence,
-// Affaires notées, Affaires à simuler, Envoi, Critères) et Clubs
-// (détaillé par ClubsTabs). « Accueil » n'est actif que sur l'écran
-// BOA-1 exact ; « Affaires » couvre toutes les pages /affaires/* ;
-// « Clubs » couvre /clubs*.
+// back-office — Accueil (la carte des clubs CLB-1), Affaires (le flux
+// complet, détaillé par la seconde couche AffairesTabs : Tampon Zoho,
+// Due Diligence, Affaires notées, Affaires à simuler, Envoi,
+// Critères), Clubs (détaillé par ClubsTabs) et Administrateur (écran à
+// venir). « Accueil » n'est actif que sur l'écran /affaires exact ;
+// « Affaires » couvre toutes les pages /affaires/* ; « Clubs » couvre
+// /clubs* ; « Administrateur » couvre /administrateur*.
 const TABS: { href: string; label: string; actif: (p: string) => boolean }[] = [
   { href: "/affaires", label: "Accueil", actif: (p) => p === "/affaires" },
   {
@@ -20,6 +21,11 @@ const TABS: { href: string; label: string; actif: (p: string) => boolean }[] = [
     actif: (p) => p.startsWith("/affaires/"),
   },
   { href: "/clubs", label: "Clubs", actif: (p) => p.startsWith("/clubs") },
+  {
+    href: "/administrateur",
+    label: "Administrateur",
+    actif: (p) => p.startsWith("/administrateur"),
+  },
 ];
 
 // Header + navigation transposés de la maquette (header.maq + nav.tabs).

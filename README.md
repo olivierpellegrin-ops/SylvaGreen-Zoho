@@ -346,6 +346,20 @@ message « base du jeu non joignable », le reste du BO fonctionne.
   `form="clb4-selection"` (form propriétaire sous la table : plus de form englobant,
   jamais de forms imbriqués). Signatures des actions serveur INCHANGÉES. Aucune
   migration : après `git pull`, `npm run dev` suffit.
+- **NAV 2 COUCHES COMPLÉTÉE (10/12)** : fin de la fusion v3.1 « BO Zoho fusionné avec la
+  carte » : **l'accueil EST la carte des clubs CLB-1** (`/affaires` reprend l'écran complet
+  de la carte, segments Mode/Horizon et KPIs compris ; l'ancien accueil BOA-1 « dernières
+  affaires du tampon + actions rapides » est supprimé, comme dans la maquette) ;
+  **bande de métriques** du flux affaires (`components/bo/AffairesMetrics.tsx`, NOUVEAU :
+  au Tampon Zoho · notées due diligence /20 · prêtes à simuler · envoyées au jeu · analyse
+  obsolète, compteurs de l'ancien BOA-1) insérée entre la première couche et AffairesTabs
+  sur les 6 écrans du flux (style `.kpihero`, CSS neuf) ; **onglet Administrateur**
+  (écran « à venir » `/administrateur`, encadré `.adm-note` de la maquette : rôles,
+  paramètres du jeu, bascule simulation/actif, codes d'activation, monitoring des
+  relances) ; la carte quitte l'onglet Clubs (`/clubs` redirige vers `/clubs/joueurs`,
+  ClubsTabs réduit à Tampon joueurs · Animateurs · Console, liens « ← Carte des clubs »
+  des fiches CLB-2/3 pointent l'accueil `/affaires`). Aucune migration : après `git pull`,
+  `npm run dev` suffit.
 - **A6 FAITE** : critères modulables + durcissement — écran Critères & administration réel :
   formulaire des 8 poids (PoidsForm, composant client : total en DIRECT, bouton bloqué tant
   que le total ne fait pas 20, chaque poids entier 0..6), action serveur enregistrerPoids

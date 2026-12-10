@@ -1,97 +1,146 @@
 import { redirect } from "next/navigation";
-import { auth } from "@/lib/auth";
-import BoHeader from "@/components/bo/BoHeader";
-import SyncButton from "@/components/bo/SyncButton";
-import { listAffaires } from "@/lib/data";
 
-// BOA-1 : accueil / vue d'ensemble.
-export default async function AffairesPage() {
+import { auth } from "@/lib/auth";
+import { prismaJeu } from "@/lib/dbJeu";
+import BoHeader from "@/components/bo/BoHeader";
+import CarteClubs, {
+  type CarteAffaireItem,
+  type CarteAffectationItem,
+  type CarteClubItem,
+  type CarteJoueurItem,
+} from "@/components/bo/CarteClubs";
+
+// Accueil du back-office (maquette « BO Zoho fusionné avec la carte »,
+// v3.1bis) : l'écran d'accueil EST la carte des clubs CLB-1 — carte de
+// France par département avec marqueurs clubs / affaires / joueurs,
+// segments Mode et Horizon, KPIs de pilotage. Les données sont lues
+// DIRECTEMENT dans la base Prisma du jeu (second client de la même
+// base, aucune sync) : clubs, stock d'affaires géolocalisé, tampon de
+// joueurs et affectations.
+//
+// L'ancien accueil BOA-1 (dernières affaires du tampon + actions
+// rapides) est remplacé par la fusion v3.1 : ses compteurs vivent dans
+// la bande AffairesMetrics du flux affaires, sa liste dans le
+// sous-onglet Tampon Zoho.
+
+export default async function AccueilPage() {
   const session = await auth();
   if (!session) redirect("/login");
+  const who = session.user?.name ?? "Administrateur";
 
-  const affaires = await listAffaires();
-  const tampon = affaires.length;
-  const notees = affaires.filter((a) => a.note !== null).length;
-  const selectionnees = affaires.filter((a) => a.etat === "SELECTIONNEE" || a.etat === "ENVOYEE").length;
-  const envoyees = affaires.filter((a) => a.etat === "ENVOYEE").length;
-  const obsoletees = affaires.filter((a) => a.obsolete).length;
+  try {
+    const jeu = prismaJeu();
+    const [clubs, affaires, joueurs, affectations, membres, sessionsLiees] =
+      await Promise.all([
+        jeu.club.findMany({
+          orderBy: [{ codeDept: "asc" }, { nom: "asc" }],
+        }),
+        jeu.readyDeal.findMany({
+          orderBy: { pushedAt: "desc" },
+        }),
+        jeu.joueurPotentiel.findMany({
+          orderBy: [{ nom: "asc" }, { prenom: "asc" }],
+        }),
+        jeu.clubAffaire.findMany(),
+        jeu.clubMembre.findMany(),
+        jeu.clubSession.findMany({
+          where: { clubId: { not: null } },
+          select: { clubId: true, invitationCode: true },
+        }),
+      ]);
 
-  return (
-    <>
-      <BoHeader who={session.user?.name ?? "Administrateur"} />
-      <div className="bo-frame">
-        <h1>
-          Accueil <small>club.sylvagreen-capital.fr/affaires — session administrateur</small>
-        </h1>
-        <div className="kpis">
-          <div className="kpi">
-            <div className="lab">Tampon Zoho</div>
-            <div className="val vert">{tampon}</div>
-          </div>
-          <div className="kpi">
-            <div className="lab">Notées</div>
-            <div className="val mint">{notees}</div>
-          </div>
-          <div className="kpi">
-            <div className="lab">À simuler</div>
-            <div className="val or">{selectionnees}</div>
-          </div>
-          <div className="kpi">
-            <div className="lab">Envoyées au jeu</div>
-            <div className="val">{envoyees}</div>
-          </div>
-          <div className="kpi">
-            <div className="lab">Analyses obsolètes</div>
-            <div className="val" style={{ color: "#a32222" }}>
-              {obsoletees}
-            </div>
+    // Session de jeu déjà rattachée au club (clubId posé sur la
+    // ClubSession), affichée dans le panneau département.
+    const sessionParClub = new Map<string, string>();
+    for (const s of sessionsLiees) {
+      if (s.clubId !== null) {
+        sessionParClub.set(s.clubId, s.invitationCode);
+      }
+    }
+
+    // Club de rattachement de chaque joueur (ClubMembre actif, ni
+    // SORTI ni BLOQUE — R-CLB-14).
+    const clubParId = new Map(clubs.map((c) => [c.id, c]));
+    const clubNomParJoueur = new Map<string, string>();
+    for (const m of membres) {
+      if (m.statut === "SORTI" || m.statut === "BLOQUE") continue;
+      const club = clubParId.get(m.clubId);
+      if (club) {
+        clubNomParJoueur.set(m.joueurId, club.nom);
+      }
+    }
+
+    const carteClubs: CarteClubItem[] = clubs.map((c) => ({
+      id: c.id,
+      nom: c.nom,
+      codeDept: c.codeDept,
+      ville: c.ville ?? "—",
+      statut: c.statut,
+      horizonAnnee: c.horizonAnnee ?? 2027,
+      sessionCode: sessionParClub.get(c.id) ?? null,
+    }));
+
+    const carteAffaires: CarteAffaireItem[] = affaires.map((a) => ({
+      id: a.id,
+      name: a.name,
+      departement: a.departement,
+      ville: a.ville,
+      productType: a.productType,
+      credibilityNote: a.credibilityNote,
+      favourite: a.favourite,
+    }));
+
+    const carteJoueurs: CarteJoueurItem[] = joueurs.map((j) => ({
+      id: j.id,
+      nomComplet: [j.prenom, j.nom].filter(Boolean).join(" "),
+      codeDept: j.codeDept,
+      ville: j.ville,
+      source: j.source,
+      statut: j.statut,
+      clubNom: clubNomParJoueur.get(j.id) ?? null,
+    }));
+
+    const carteAffectations: CarteAffectationItem[] = affectations.map((a) => ({
+      clubId: a.clubId,
+      affaireId: a.affaireId,
+      mode: a.mode,
+      portee: a.portee,
+    }));
+
+    return (
+      <>
+        <BoHeader who={who} />
+        <div className="bo-frame">
+          <h1>
+            Accueil <small>carte des clubs CLB-1 — session administrateur</small>
+          </h1>
+          <CarteClubs
+            clubs={carteClubs}
+            affaires={carteAffaires}
+            joueurs={carteJoueurs}
+            affectations={carteAffectations}
+          />
+        </div>
+      </>
+    );
+  } catch (error) {
+    return (
+      <>
+        <BoHeader who={who} />
+        <div className="bo-frame">
+          <h1>
+            Accueil <small>carte des clubs CLB-1 — session administrateur</small>
+          </h1>
+          <div className="demo-note">
+            Base du jeu non joignable — vérifier <b>GAME_DATABASE_URL</b> dans
+            le fichier .env (la base SylvaGreen Club doit tourner :
+            docker compose up -d du repo sylvagreen-club-v3, port 5433) puis
+            relancer npm run dev.
+            <br />
+            Détail : {String(error).slice(0, 300)}
           </div>
         </div>
-        <div className="grid2">
-          <div className="card">
-            <h2>Dernières affaires du tampon</h2>
-            <table>
-              <thead>
-                <tr>
-                  <th>Affaire</th>
-                  <th>Balise</th>
-                  <th>État</th>
-                  <th>Note</th>
-                </tr>
-              </thead>
-              <tbody>
-                {affaires.map((a) => (
-                  <tr key={a.id}>
-                    <td>{a.name}</td>
-                    <td>
-                      <span className="badge b-ok">Carbon-Stop</span>
-                    </td>
-                    <td>
-                      <span className="badge b-mid">{a.etat}</span>
-                    </td>
-                    <td>{a.note !== null ? <span className="note">{a.note}</span> : "—"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="card">
-            <h2>Actions rapides</h2>
-            <p style={{ marginBottom: 12, fontSize: "13.5px", color: "var(--soft)" }}>
-              Synchroniser le tampon Zoho, lancer la due diligence, sélectionner puis envoyer au jeu.
-            </p>
-            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-              <SyncButton label="↻ Synchroniser le tampon" />
-              <a className="btn ghost" href="/affaires/tampon">
-                Tampon Zoho
-              </a>
-              <a className="btn ghost" href="/affaires/criteres">
-                Critères de notation
-              </a>
-            </div>
-          </div>
-        </div>
-      </div>
-    </>
-  );
+      </>
+    );
+  }
 }
