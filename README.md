@@ -188,6 +188,48 @@ message « base du jeu non joignable », le reste du BO fonctionne.
   ⚠ Après `git pull` : `npm run db:push` requis (nouvelle table `JoueurPushLog` +
   valeur d'énum `AuditAction.ENVOI_JOUEURS`), la base DU JEU n'a rien à migrer
   (`prisma/jeu.prisma` est inchangé, ne JAMAIS y lancer db push).
+- **C6 FAITE (brique « Clubs investisseurs », spec v3.1 §7/§9 — écrans CLB-4/5/6)** :
+  gestion des joueurs du tampon et de leur rattachement aux clubs, dans le BO Zoho
+  (D-CLB0b, écritures via `prismaJeu` sur les tables posées en C1 — AUCUNE migration).
+  **Sous-navigation 2 couches** (`components/bo/ClubsTabs.tsx`, sur tous les écrans
+  clubs) : Carte (CLB-1) / Tampon joueurs (CLB-4) / Console (CLB-6) ; les fiches
+  CLB-2/3/5 restent des détours.
+  **CLB-4 « Tampon joueurs »** (`app/clubs/joueurs/page.tsx`) : liste complète du tampon
+  avec KPI (tampon, disponibles, membres rattachés, invitations, KYC=0 en attente de
+  C8), filtres GET (département, région, source, statut), colonnes club/KYC et actions
+  par ligne — UNE SEULE form englobante : chaque bouton porte son `formAction` (seul le
+  bouton cliqué envoie son `name="cible"`), les cases cochée alimentent les actions
+  groupées « Rattacher la sélection » / « Écarter la sélection » (best-effort). Un
+  joueur sans département affiche « à compléter Zoho » et n'est pas rattachable.
+  **CLB-5 « Fiche joueur »** (`app/clubs/joueurs/[id]/page.tsx`) : parcours en 4 étapes
+  (tampon → membre du club → joueur inscrit → investisseur identifié/KYC à venir C8),
+  rattachement principal + invitations vers d'autres clubs + Écarter/Restaurer,
+  complétude du profil, bandeau barrière du mode actif (R-CLB-10), **rapprochement
+  email** avec le compte `User` DU JEU (lecture seule stricte : espace investisseur
+  créé/attendu, sessions jouées via `Membership`/`Position`), bouton relance désactivé
+  (l'envoi d'emails arrive en C10), note vitrine régionale (CLB-V en C8).
+  **CLB-6 « Console des clubs »** (`app/clubs/console/page.tsx`) : une clubcard par
+  club — affaires affectées avec pill de portée et badge FÉDÉRÉE, ajout depuis le stock
+  (tri LOCALE → VOISINAGE → NATIONALE, actions C3 réutilisées), membres et invitations
+  avec Retirer/Annuler, pool du tampon du dept avec « + Rattacher » — plus la fedbox
+  des affaires NATIONALE partagées par ≥2 clubs (R-CLB-9, la souscription partagée
+  arrive en C7).
+  **Actions serveur** (`app/clubs/joueurs/actions.ts`, pattern C3 : void + throw) :
+  `rattacherJoueur` (R-CLB-6 : UN club principal, club du dept par défaut = premier
+  ANIME sinon premier non archivé ; refus si déjà principal ailleurs, si joueur ECARTE
+  ou club ARCHIVE ; une invitation en attente devient rattachement principal),
+  `rattacherSelection`, `retirerRattachement` (recalcul DISPONIBLE si plus aucun
+  membre), `inviterJoueur` (R-CLB-8 : ClubMembre INVITE non principal, idempotent,
+  AUCUN email — brique C10), `annulerInvitation`, `ecarterJoueur` (R-CLB-7 : statut
+  ECARTE + retrait des rattachements, la fiche n'est JAMAIS supprimée),
+  `ecarterSelection`, `restaurerJoueur`. Le volet Joueurs de CLB-2 devient actionnable
+  (Rattacher à {club du dept} / Retirer / Écarter / Restaurer + lien fiche) et CLB-3
+  gagne « Rattacher un joueur du tampon → » vers CLB-4 filtré sur le dept.
+  **Schéma** : `prisma/jeu.prisma` gagne les enums `Role`/`PositionStatus` et les
+  modèles LECTURE SEULE `User`/`Membership`/Position (rapprochement email, §5) —
+  copie conforme du schéma du jeu (repo sylvagreen-club-v3), ne JAMAIS y lancer
+  db push. Aucune migration des deux bases ; le client se régénère seul (postinstall
+  double `prisma generate`) : `git pull` + `npm run dev` suffisent.
 - **A6 FAITE** : critères modulables + durcissement — écran Critères & administration réel :
   formulaire des 8 poids (PoidsForm, composant client : total en DIRECT, bouton bloqué tant
   que le total ne fait pas 20, chaque poids entier 0..6), action serveur enregistrerPoids

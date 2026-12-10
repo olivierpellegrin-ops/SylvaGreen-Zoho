@@ -9,6 +9,7 @@ import CarteClubs, {
   type CarteClubItem,
   type CarteJoueurItem,
 } from "@/components/bo/CarteClubs";
+import ClubsTabs from "@/components/bo/ClubsTabs";
 
 // Onglet « Clubs » du BO Zoho (D-CLB0b, spec clubs v3.1 §9) — écran
 // CLB-1 « Carte des clubs » : carte de France par département avec
@@ -108,6 +109,7 @@ export default async function ClubsPage() {
       <>
         <BoHeader who={who} />
         <div className="bo-frame">
+          <ClubsTabs actif="carte" />
           <h1>
             Clubs <small>carte CLB-1 — session administrateur</small>
           </h1>
@@ -125,6 +127,7 @@ export default async function ClubsPage() {
       <>
         <BoHeader who={who} />
         <div className="bo-frame">
+          <ClubsTabs actif="carte" />
           <h1>
             Clubs <small>carte CLB-1 — session administrateur</small>
           </h1>

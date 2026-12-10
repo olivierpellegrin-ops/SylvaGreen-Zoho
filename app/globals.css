@@ -1109,3 +1109,289 @@ dialog::backdrop {
     grid-template-columns: 1fr;
   }
 }
+
+/* --- Brique C6 (spec v3.1 §9) : sous-onglets Clubs, tampon CLB-4,
+   fiche joueur CLB-5, console CLB-6. Transposé de la maquette « gestion
+   joueurs » aux tokens du BO ; les classes communes (.clb-kpis, .clb-pill,
+   .clb-frow*, .clb-btn-min, .clb-field-*, .clb-note, .clb-vide) sont
+   réutilisées, seules les nouvelles portent un préfixe clb4/5/6. --- */
+
+.clb-subtabs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.clb-subtabs a {
+  display: inline-block;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid var(--line);
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--soft);
+  text-decoration: none;
+}
+
+.clb-subtabs a:hover {
+  border-color: var(--sg);
+  color: var(--sg-dark);
+}
+
+.clb-subtabs a.actif {
+  background: var(--sg-dark);
+  border-color: var(--sg-dark);
+  color: #ffffff;
+}
+
+/* CLB-4 : barre de filtres + table du tampon */
+.clb4-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.clb4-bar select {
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: #ffffff;
+  font-size: 0.78rem;
+  color: var(--txt);
+}
+
+.clb4-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+
+.clb4-table th {
+  text-align: left;
+  padding: 8px 10px;
+  font-size: 0.62rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--soft);
+  border-bottom: 1px solid var(--line);
+}
+
+.clb4-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+
+.clb4-table tr:last-child td {
+  border-bottom: none;
+}
+
+.clb4-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.7rem;
+  color: var(--soft);
+}
+
+.clb4-na {
+  font-size: 0.7rem;
+  font-style: italic;
+  color: var(--soft);
+}
+
+.clb4-acts {
+  white-space: nowrap;
+}
+
+.clb4-acts .clb-field-mini {
+  display: inline-block;
+  max-width: 150px;
+  margin-right: 4px;
+}
+
+.clb4-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 10px;
+}
+
+/* Pills statuts joueurs (C6) */
+.clb-pill-disp {
+  background: #e8f0fe;
+  color: #1d4ed8;
+}
+
+.clb-pill-aff {
+  background: #e8f4ee;
+  color: var(--sg-dark);
+}
+
+.clb-pill-eca {
+  background: #fdeaea;
+  color: #b91c1c;
+}
+
+.clb-pill-inv {
+  background: #faf3e0;
+  color: #8a6508;
+}
+
+/* CLB-5 : fiche joueur */
+.clb5-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.clb5-head-sub {
+  font-size: 0.76rem;
+  color: var(--soft);
+}
+
+.clb5-stepper {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.clb5-step {
+  flex: 1 1 150px;
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 9px 11px;
+  font-size: 0.68rem;
+  color: var(--soft);
+}
+
+.clb5-step b {
+  display: block;
+  margin-bottom: 1px;
+  font-size: 0.76rem;
+  color: var(--txt);
+}
+
+.clb5-step .num {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--line);
+  color: var(--soft);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 0.7rem;
+}
+
+.clb5-step.done .num {
+  background: var(--sg);
+  color: #ffffff;
+}
+
+.clb5-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 14px;
+  align-items: start;
+}
+
+.clb5-zonehead {
+  margin-top: 14px;
+  margin-bottom: 6px;
+  padding-top: 10px;
+  border-top: 1px dashed #d8e5dc;
+  font-size: 0.66rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--soft);
+}
+
+.clb5-ok {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--sg-dark);
+}
+
+.clb5-todo {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #b45309;
+}
+
+.clb5-barriere {
+  margin-top: 14px;
+  padding: 9px 11px;
+  background: #faf3e0;
+  border: 1px solid #ead9a8;
+  border-radius: 8px;
+  font-size: 0.72rem;
+  color: #8a6508;
+}
+
+.clb5-vitrine {
+  font-size: 0.76rem;
+  color: var(--soft);
+}
+
+/* CLB-6 : console d'affectation */
+.clb6-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  gap: 0 14px;
+  align-items: start;
+}
+
+.clb6-clubcard {
+  margin-bottom: 14px;
+}
+
+.clb6-clubcard h3 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  font-size: 0.95rem;
+  margin-bottom: 2px;
+}
+
+.clb6-colhead {
+  margin-top: 14px;
+  margin-bottom: 6px;
+  padding-top: 10px;
+  border-top: 1px dashed #d8e5dc;
+  font-size: 0.66rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--soft);
+}
+
+.clb6-fedbox {
+  border-left: 3px solid var(--gold);
+}
+
+@media (max-width: 900px) {
+  .clb5-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .clb6-cards {
+    grid-template-columns: 1fr;
+  }
+}
