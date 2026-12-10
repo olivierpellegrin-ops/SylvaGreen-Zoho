@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
+import AffairesTabs from "@/components/bo/AffairesTabs";
 import BoHeader from "@/components/bo/BoHeader";
 import { selectionPourEnvoi } from "@/lib/jeu";
 import { prisma } from "@/lib/db";
@@ -30,6 +31,7 @@ export default async function EnvoiPage() {
     <>
       <BoHeader who={session.user?.name ?? "Administrateur"} />
       <div className="bo-frame">
+        <AffairesTabs actif="envoi" />
         <h1>
           Envoyer au jeu{" "}
           <small>contrat GamePushLog — idempotent par zohoDealId</small>

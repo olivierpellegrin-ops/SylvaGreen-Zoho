@@ -327,6 +327,25 @@ message « base du jeu non joignable », le reste du BO fonctionne.
   `KycStatut` et les champs `kyc*` de `User`), puis `npm run dev`. Côté jeu
   (v3.9.0) : `git pull` + `npm install` + `npm run db:push` + `npm run dev` (PAS de
   re-seed : le KYC naît A_COMPLETER).
+- **NAV 2 COUCHES + FIX CLB-4 FAITES (10/12)** : la navigation adopte la structure
+  deux couches de la maquette « BO Zoho fusionné avec la carte » (v3.1bis). Première
+  couche `BoHeader` réduite à **Accueil** (BOA-1, /affaires, actif sur cet écran
+  seul) · **Affaires** (/affaires/tampon, actif sur toutes les pages /affaires/*) ·
+  **Clubs** (/clubs, actif sur /clubs*) · Déconnexion. Seconde couche
+  **`components/bo/AffairesTabs.tsx`** (NOUVEAU, composant serveur pur, même contrat
+  que ClubsTabs et même style `.clb-subtabs` réutilisé, ZÉRO CSS neuf), inséré sous
+  le `bo-frame` des 6 écrans du flux : Tampon Zoho (BOA-2) · Due Diligence (BOA-4) ·
+  Affaires notées (BOA-5) · Affaires à simuler (BOA-6) · Envoi (BOA-7) · Critères
+  (BOA-8) — libellés de la maquette. Correctif CLB-4 (PR #9) de l'erreur console
+  React « Cannot specify a 'name' prop for a button that specifies a function as a
+  formAction » : en React 19 le `name` d'un bouton `formAction={serverAction}` est
+  ÉCRASÉ par l'encodage de l'action, la paire `cible`/`value` des boutons de ligne
+  n'était pas transmise. Fix : un `<form>` par ligne de la cellule Actions (champs
+  cachés `cible` + `membreId` si rattaché + select `club_<id>`), boutons SANS
+  `name`, cases cochées associées au form des actions groupées par l'attribut HTML
+  `form="clb4-selection"` (form propriétaire sous la table : plus de form englobant,
+  jamais de forms imbriqués). Signatures des actions serveur INCHANGÉES. Aucune
+  migration : après `git pull`, `npm run dev` suffit.
 - **A6 FAITE** : critères modulables + durcissement — écran Critères & administration réel :
   formulaire des 8 poids (PoidsForm, composant client : total en DIRECT, bouton bloqué tant
   que le total ne fait pas 20, chaque poids entier 0..6), action serveur enregistrerPoids

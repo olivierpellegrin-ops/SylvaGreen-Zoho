@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
+import AffairesTabs from "@/components/bo/AffairesTabs";
 import BoHeader from "@/components/bo/BoHeader";
 import { listAffaires } from "@/lib/data";
 import { selectionnerAffaire } from "@/lib/actions";
@@ -17,6 +18,7 @@ export default async function NoteesPage() {
     <>
       <BoHeader who={session.user?.name ?? "Administrateur"} />
       <div className="bo-frame">
+        <AffairesTabs actif="notees" />
         <h1>
           Affaires notées <small>tri par note décroissante</small>
         </h1>

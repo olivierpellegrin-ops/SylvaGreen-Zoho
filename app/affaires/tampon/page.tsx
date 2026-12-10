@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
+import AffairesTabs from "@/components/bo/AffairesTabs";
 import BoHeader from "@/components/bo/BoHeader";
 import FicheDialog from "@/components/bo/FicheDialog";
 import SyncButton from "@/components/bo/SyncButton";
@@ -17,6 +18,7 @@ export default async function TamponPage() {
     <>
       <BoHeader who={session.user?.name ?? "Administrateur"} />
       <div className="bo-frame">
+        <AffairesTabs actif="tampon" />
         <h1>
           Tampon Zoho{" "}
           <small>Deals balisés « Carbon-Stop », base commune SylvaGreen Conseils</small>
