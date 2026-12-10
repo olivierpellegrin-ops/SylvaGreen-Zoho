@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 
 import {
@@ -15,10 +16,11 @@ import {
 // joueurs (points bleus), KPIs de pilotage, segments Mode
 // (simulation | actif) et Horizon (aujourd'hui fin 2026 | fin 2027).
 //
-// LECTURE SEULE en C2 : les actions d'affectation (CLB-2 fiche
-// département, CLB-3 fiche club) arrivent avec la brique C3 — aucun
-// bouton d'action ici, seulement la sélection d'un département pour
-// ouvrir le panneau latéral de synthèse.
+// LECTURE SEULE sur la carte elle-même (C3) : les affectations et le
+// pilotage se font dans les FICHES — le panneau latéral mène à la
+// fiche département CLB-2 (/clubs/dept/[code], création de club,
+// affectations d'affaires) et chaque club à sa fiche CLB-3
+// (/clubs/club/[id], édition, affectations, membres, sessions).
 //
 // Le composant ne touche ni Prisma ni la base : il reçoit des props
 // sérialisables préparées par la page serveur
@@ -408,7 +410,7 @@ export default function CarteClubs({
             <i className="clb-mark-joueur" /> joueur
           </span>
           <span className="clb-lg clb-lg-portees">
-            Portées (brique C3)&nbsp;:{" "}
+            Portées :{" "}
             <span className="clb-pill clb-pill-loc">LOCALE</span>{" "}
             <span className="clb-pill clb-pill-vois">VOISINAGE</span>{" "}
             <span className="clb-pill clb-pill-nat">NATIONALE</span>
@@ -423,6 +425,9 @@ export default function CarteClubs({
               {dept.code} — {dept.nom}
             </h3>
             <p className="clb-side-region">{dept.region}</p>
+            <Link className="clb-lien" href={`/clubs/dept/${dept.code}`}>
+              Fiche département (CLB-2) →
+            </Link>
 
             <section className="clb-sect">
               <h4>Clubs ({clubsDuDept.length})</h4>
@@ -443,7 +448,9 @@ export default function CarteClubs({
                       {c.statut === "ANIME" ? "ANIMÉ" : "PROSPECT"}
                     </span>
                     <div className="clb-row-main">
-                      <strong>{c.nom}</strong>
+                      <Link href={`/clubs/club/${c.id}`}>
+                        <strong>{c.nom}</strong>
+                      </Link>
                       <span className="clb-row-sub">
                         {c.ville} · horizon {c.horizonAnnee}
                         {c.sessionCode ? ` · session ${c.sessionCode}` : ""}
@@ -510,8 +517,8 @@ export default function CarteClubs({
             </section>
 
             <p className="clb-note">
-              Actions d&apos;affectation et de rattachement : brique C3 —
-              cette vue est en lecture seule.
+              Affectations et pilotage : fiche département (CLB-2) et fiches
+              club (CLB-3), brique C3.
             </p>
           </>
         ) : (
@@ -531,8 +538,8 @@ export default function CarteClubs({
               </p>
             ) : null}
             <p className="clb-note">
-              Actions d&apos;affectation et de rattachement : brique C3 —
-              cette vue est en lecture seule.
+              Cliquez un département puis « Fiche département » pour créer un
+              club et affecter des affaires (brique C3).
             </p>
           </>
         )}
