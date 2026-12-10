@@ -159,6 +159,35 @@ message « base du jeu non joignable », le reste du BO fonctionne.
   (portée en préfixe d'option), membres et sessions en consultation (C4/C6).
   La carte CLB-1 mène aux fiches (lien « Fiche département », clubs cliquables).
   Aucun changement de schéma : `git pull` puis `npm run dev` suffisent.
+- **C5 FAITE (brique « Clubs investisseurs », spec v3.1 §4 — flux n°2 « Joueurs »)** :
+  bouton **« Envoyer les investisseurs au jeu »** sur l'écran BOA-7 (à côté de l'envoi
+  d'affaires), qui lit les contacts balisés **« Club Investisseur »** du CRM et alimente
+  le tampon `JoueurPotentiel` DE LA BASE DU JEU — écriture directe via le second client
+  Prisma (`prismaJeu`), aucune sync, aucun HTTP (D-CLB0b).
+  **La balise côté CRM (seule modification Zoho du flux, posée à la main)** : dans le
+  CRM, liste Contacts → colonne Balises → ajouter « Club Investisseur » sur chaque
+  personne candidate à jouer / investir via un club SylvaGreen. Elle sera demain posée
+  automatiquement par la prospection réseaux sociaux (leads par département) ; les
+  LEADS balisés suivront ce même mécanique plus tard.
+  **Champs lus sur le contact** (payload `JoueurPushLog`) : `zohoContactId` (idempotence
+  par unicité), `nom`/`prenom`, `email` (clé de rapprochement avec le compte Player du
+  jeu), `departement` (2 premiers caractères du `Mailing_Zip`, validé INSEE — Corse
+  20xxx = à compléter), `ville` (`Mailing_City`), `region` (`Mailing_State`), `source`
+  (`Lead_Source`, traçabilité prospection).
+  **Règles R-CLB-7** : un contact re-poussé MET À JOUR sa fiche sans dupliquer ni
+  casser le rattachement, et un joueur n'est JAMAIS supprimé ; le statut du tampon
+  (DISPONIBLE/AFFECTE/ECARTE) et les rattachements (ClubMembre) ne sont jamais touchés.
+  Un contact SANS EMAIL est ignoré (aucune clé de rapprochement) ; un contact SANS DEPT
+  part avec dept null — badge « à compléter dans Zoho » à l'écran, inaffectable en mode
+  actif (R-CLB-6). Un email déjà porté par un autre contact écarte ce contact du flux
+  (contrainte @unique), compté, sans arrêter l'envoi.
+  **Côté BO** : table `JoueurPushLog` (journal du contrat, dernier payload par contact,
+  idempotence zohoContactId) + `AuditLog ENVOI_JOUEURS` (meta : totaux, créés, mis à
+  jour, sansEmail, sansDept, conflits) + tableau des investisseurs déjà envoyés sur
+  BOA-7. Les joueurs poussés apparaissent aussitôt sur la carte CLB-1 (points bleus).
+  ⚠ Après `git pull` : `npm run db:push` requis (nouvelle table `JoueurPushLog` +
+  valeur d'énum `AuditAction.ENVOI_JOUEURS`), la base DU JEU n'a rien à migrer
+  (`prisma/jeu.prisma` est inchangé, ne JAMAIS y lancer db push).
 - **A6 FAITE** : critères modulables + durcissement — écran Critères & administration réel :
   formulaire des 8 poids (PoidsForm, composant client : total en DIRECT, bouton bloqué tant
   que le total ne fait pas 20, chaque poids entier 0..6), action serveur enregistrerPoids

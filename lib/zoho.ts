@@ -356,3 +356,125 @@ export async function chercherCompte(nom: string): Promise<CompteTampon | null> 
     effectif: nombreZoho(c.Employees),
   };
 }
+
+// ---------------------------------------------------------------------------
+// Brique C5 (spec clubs v3.1 §4) — flux n°2 « Joueurs » : lecture des
+// CONTACTS balisés « Club Investisseur » du CRM. La balise est posée À LA
+// MAIN dans Zoho (demande explicite d'Olivier, cf. README — c'est la seule
+// modification CRM du flux, les leads viendront plus tard avec la
+// prospection réseaux sociaux). Comme pour le tampon deals, la balise
+// n'est pas requêtable : les contacts sont listés par pages puis filtrés
+// côté serveur.
+
+export const BALISE_JOUEURS = "Club Investisseur";
+
+const CHAMPS_CONTACTS = [
+  "Last_Name",
+  "First_Name",
+  "Email",
+  "Mailing_City",
+  "Mailing_Zip",
+  "Mailing_State",
+  "Lead_Source",
+  "Tag",
+].join(",");
+
+// Payload du contrat JoueurPushLog (spec §4.1) : zohoContactId = clé
+// d'idempotence, email = clé de rapprochement avec le compte Player du
+// jeu, departement (2 premiers caractères du code postal, validé INSEE)
+// = maille départementale des clubs — un contact sans dept part quand
+// même (dept null, badge « à compléter dans Zoho », R-CLB-7 : inaffectable
+// en actif), sans email est IGNORÉ (aucune clé de rapprochement).
+export interface PayloadJoueur {
+  zohoContactId: string;
+  nom: string;
+  prenom: string | null;
+  email: string;
+  departement: string | null;
+  ville: string | null;
+  region: string | null;
+  source: string | null;
+}
+
+interface ContactBrut {
+  id: string;
+  Last_Name?: string | null;
+  First_Name?: string | null;
+  Email?: string | null;
+  Mailing_City?: string | null;
+  Mailing_Zip?: string | null;
+  Mailing_State?: string | null;
+  Lead_Source?: string | null;
+  Tag?: { name?: string | null }[] | null;
+}
+
+interface PageContacts {
+  data?: ContactBrut[];
+  info?: { more_records?: boolean; next_page_token?: string | null };
+}
+
+const DEPT_INSEE = /^(0[1-9]|[1-8]\d|9[0-5]|2A|2B)$/;
+
+function versPayloadJoueur(c: ContactBrut): PayloadJoueur {
+  const cp = String(c.Mailing_Zip ?? "").trim();
+  const deptBrut = cp.match(/^([0-9A-B]{2})/);
+  return {
+    zohoContactId: String(c.id),
+    nom: c.Last_Name?.trim() || "—",
+    prenom: c.First_Name?.trim() || null,
+    email: String(c.Email ?? "").trim(),
+    departement: deptBrut && DEPT_INSEE.test(deptBrut[1]) ? deptBrut[1] : null,
+    ville: c.Mailing_City?.trim() || null,
+    region: c.Mailing_State?.trim() || null,
+    source: c.Lead_Source?.trim() || null,
+  };
+}
+
+/**
+ * Lit les contacts balisés « Club Investisseur » (flux n°2, tampon de
+ * joueurs potentiels). Retourne AUSSI les contacts sans email : c'est
+ * l'envoi (lib/actions.ts envoyerJoueursAuJeu) qui les ignore et les
+ * compte — l'écran garde ainsi la visibilité sur l'ensemble balisé.
+ */
+export async function lireInvestisseursBalises(): Promise<PayloadJoueur[]> {
+  const token = await accessToken();
+  const lus: PayloadJoueur[] = [];
+  let params: Record<string, string> = {
+    fields: CHAMPS_CONTACTS,
+    per_page: "200",
+    page: "1",
+  };
+  for (let garde = 0; garde < 25; garde++) {
+    const url = `${ZOHO_CRM}/Contacts?${new URLSearchParams(params).toString()}`;
+    const res = await fetch(url, {
+      headers: { Authorization: `Zoho-oauthtoken ${token}` },
+      cache: "no-store",
+    });
+    if (res.status === 204) break;
+    if (!res.ok) {
+      throw new Error(`Zoho : lecture des contacts refusée (HTTP ${res.status}).`);
+    }
+    const body = (await res.json()) as PageContacts;
+    for (const c of body.data ?? []) {
+      const balise = (c.Tag ?? []).some(
+        (t) => (t?.name ?? "").trim().toLowerCase() === BALISE_JOUEURS.toLowerCase()
+      );
+      if (!balise) continue;
+      lus.push(versPayloadJoueur(c));
+    }
+    if (!body.info?.more_records) break;
+    const pageToken = body.info.next_page_token;
+    if (pageToken) {
+      params = { fields: CHAMPS_CONTACTS, per_page: "200", page_token: pageToken };
+    } else if (params.page) {
+      params = {
+        fields: CHAMPS_CONTACTS,
+        per_page: "200",
+        page: String(Number(params.page) + 1),
+      };
+    } else {
+      break;
+    }
+  }
+  return lus;
+}
