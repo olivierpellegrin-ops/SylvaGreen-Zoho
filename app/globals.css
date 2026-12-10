@@ -1386,6 +1386,18 @@ dialog::backdrop {
   border-left: 3px solid var(--gold);
 }
 
+/* ===========================================================================
+   Brique C7 (spec clubs v3.1 §8bis, écrans ADM-1/ADM-2) : animateurs
+   potentiels. Une seule classe neu : le pill EN POSTE (vert sombre,
+   distinct du PRINCIPAL des membres). Le reste réutilise les tokens
+   communs (.clb-pill, .clb4-table, .clb-frow, .clb-kpis…).
+   =========================================================================== */
+
+.clb-pill-poste {
+  background: #e8f4ee;
+  color: var(--sg-dark);
+}
+
 @media (max-width: 900px) {
   .clb5-grid {
     grid-template-columns: 1fr;

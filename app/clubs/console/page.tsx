@@ -22,11 +22,14 @@ import {
 // ADMINISTRATEUR pour piloter chaque club — affaires affectées (actions
 // C3 : affecter / retirer, R-CLB-1 à 5), membres et invitations (actions
 // C6 : rattacher / retirer / annuler, R-CLB-6 à 8) — plus la fedbox des
-// affaires fédérées : une affaire NATIONALE affectée à plusieurs clubs
-// (R-CLB-9) ; la souscription partagée entre clubs arrivera en C7.
+// affaires fédérées (R-CLB-9, POSÉE en C7) : une affaire déclarée
+// « fédérée » à l'affectation (une NATIONALE confirmée), avec son taux
+// de remplissage GLOBAL lu dans la base Souscription (écrite par le jeu
+// en mode actif, 0 € en simulation).
 // Les pools du bas de chaque club proposent le stock d'affaires non
 // affectées et les joueurs du tampon du département, en mode SIMULATION
-// (R-CLB-2 : affectation libre, le badge « fédérée » est indicatif).
+// (R-CLB-2 : affectation libre ; la case « fédérée » du pool est
+// protégée par la garde NATIONALE, R-CLB-9).
 
 function PillPortee({ portee }: { portee: string }) {
   const cls =
@@ -48,6 +51,14 @@ function PillStatutClub({ statut }: { statut: string }) {
   return <span className="clb-pill clb-pill-pros">PROSPECT</span>;
 }
 
+// Montants de la fedbox (C7) : format euros français.
+function euros(cents: number): string {
+  return (cents / 100).toLocaleString("fr-FR", {
+    style: "currency",
+    currency: "EUR",
+  });
+}
+
 export default async function ConsolePage() {
   const session = await auth();
   if (!session) redirect("/login");
@@ -55,7 +66,7 @@ export default async function ConsolePage() {
 
   try {
     const jeu = prismaJeu();
-    const [clubs, joueurs, affaires] = await Promise.all([
+    const [clubs, joueurs, affaires, souscriptions] = await Promise.all([
       jeu.club.findMany({
         orderBy: [{ codeDept: "asc" }, { nom: "asc" }],
         include: {
@@ -68,26 +79,51 @@ export default async function ConsolePage() {
         orderBy: [{ codeDept: "asc" }, { nom: "asc" }],
       }),
       jeu.readyDeal.findMany({ orderBy: { name: "asc" } }),
+      // C7 : taux de remplissage global des affaires fédérées.
+      jeu.souscription.groupBy({
+        by: ["affaireId"],
+        _sum: { montantCents: true },
+      }),
     ]);
 
-    // Fedbox (R-CLB-9) : affaires NATIONALE partagées par plusieurs clubs.
+    // Fedbox (R-CLB-9, posée en C7) : affaires marquées FÉDÉRÉES à
+    // l'affectation — une NATIONALE confirmée proposée dans plusieurs
+    // clubs SIMULTANÉMENT (elle peut n'en toucher qu'un pour l'instant,
+    // en attente des affectations des autres clubs).
     const partagees = new Map<
       string,
-      { nom: string; dept: string | null; clubs: string[] }
+      {
+        nom: string;
+        dept: string | null;
+        clubs: string[];
+        targetCents: number | null;
+      }
     >();
     for (const club of clubs) {
       for (const a of club.affectations) {
-        if (a.portee !== "NATIONALE") continue;
+        if (!a.federee) continue;
         const e =
           partagees.get(a.affaireId) ??
-          { nom: a.affaire.name, dept: a.affaire.departement, clubs: [] };
+          {
+            nom: a.affaire.name,
+            dept: a.affaire.departement,
+            clubs: [] as string[],
+            targetCents: a.affaire.targetAmountCents,
+          };
         if (!e.clubs.includes(club.nom)) e.clubs.push(club.nom);
         partagees.set(a.affaireId, e);
       }
     }
-    const federees = [...partagees.values()].filter((e) => e.clubs.length >= 2);
-    const nbClubsParAffaire = new Map<string, number>();
-    for (const [id, e] of partagees) nbClubsParAffaire.set(id, e.clubs.length);
+    const federees = [...partagees.entries()].map(([affaireId, e]) => ({
+      affaireId,
+      ...e,
+    }));
+
+    // Taux de remplissage GLOBAL (C7) : la table Souscription est écrite
+    // par le jeu en mode actif (lecture seule ici), vide en simulation.
+    const souscritParAffaire = new Map<string, number>(
+      souscriptions.map((s) => [s.affaireId, s._sum.montantCents ?? 0]),
+    );
 
     // KPI du tampon (partagé avec CLB-4).
     const membresPrincipaux = new Set(
@@ -179,8 +215,7 @@ export default async function ConsolePage() {
                       <p className="clb-vide">Aucune affaire affectée.</p>
                     ) : (
                       club.affectations.map((a) => {
-                        const federee = a.portee === "NATIONALE" &&
-                          (nbClubsParAffaire.get(a.affaireId) ?? 0) >= 2;
+                        const federee = a.federee;
                         return (
                           <div key={a.id} className="clb-frow">
                             {a.affaire.favourite ? (
@@ -229,6 +264,17 @@ export default async function ConsolePage() {
                               </option>
                             ))}
                           </select>
+                          <span className="clb-fedcase">
+                            <input
+                              type="checkbox"
+                              name="federee"
+                              id={`fed-${club.id}`}
+                            />
+                            {" "}
+                            <label htmlFor={`fed-${club.id}`}>
+                              fédérée (NATIONALE confirmée)
+                            </label>
+                          </span>
                           <button className="clb-btn-min" type="submit">
                             + Affecter
                           </button>
@@ -323,31 +369,46 @@ export default async function ConsolePage() {
           {federees.length > 0 && (
             <div className="clb6-fedbox card">
               <h2>Affaires fédérées ({federees.length})</h2>
-              {federees.map((e) => (
-                <div key={e.nom} className="clb-frow">
-                  <span className="clb-aff-mark" />
-                  <div className="clb-frow-main">
-                    <strong>{e.nom}</strong>
-                    <span className="clb-frow-sub">
-                      partagée par {e.clubs.length} clubs : {e.clubs.join(", ")}
-                    </span>
+              {federees.map((e) => {
+                const souscrit = souscritParAffaire.get(e.affaireId) ?? 0;
+                const taux =
+                  e.targetCents !== null && e.targetCents > 0
+                    ? Math.round((souscrit / e.targetCents) * 1000) / 10
+                    : null;
+                return (
+                  <div key={e.affaireId} className="clb-frow">
+                    <span className="clb-aff-mark" />
+                    <div className="clb-frow-main">
+                      <strong>{e.nom}</strong>
+                      <span className="clb-frow-sub">
+                        {`partagée par ${e.clubs.length} club(s) : ${e.clubs.join(", ")}`}
+                        {" · souscrit "}
+                        {euros(souscrit)}
+                        {e.targetCents !== null
+                          ? ` / ${euros(e.targetCents)}${taux !== null ? ` (${taux} %)` : ""}`
+                          : " / cible ?"}
+                      </span>
+                    </div>
+                    <span className="clb-pill clb-pill-nat">FÉDÉRÉE</span>
                   </div>
-                  <span className="clb-pill clb-pill-nat">FÉDÉRÉE</span>
-                </div>
-              ))}
+                );
+              })}
               <p className="clb-note">
-                R-CLB-9 : la souscription d&apos;une affaire fédérée sera
-                partagée entre les clubs qui l&apos;ont affectée — règle
-                transportée avec la brique C7 (affaires fédérées et animateurs).
+                R-CLB-9 (posée en C7) : toutes les souscriptions d&apos;une
+                affaire fédérée remontent dans la base UNIQUE Souscription —
+                le club n&apos;est qu&apos;un canal d&apos;entrée, et le taux
+                de remplissage GLOBAL de l&apos;affaire pilote la clôture. Le
+                jeu écrit ces lignes en mode actif : 0,00 € en simulation.
               </p>
             </div>
           )}
 
           <p className="clb-note">
             Mode SIMULATION : les affectations et rattachements sont libres
-            (R-CLB-2), la portée se déduit de la géographie (R-CLB-1) et le
-            badge FÉDÉRÉE signale une affaire NATIONALE partagée par plusieurs
-            clubs. La bascule en mode ACTIF (R-CLB-10) exigera des affaires
+            (R-CLB-2) et la portée se déduit de la géographie (R-CLB-1). Le
+            badge FÉDÉRÉE signale une affaire déclarée fédérée à
+            l&apos;affectation (case du pool, NATIONALE confirmée seulement,
+            R-CLB-9). La bascule en mode ACTIF (R-CLB-10) exigera des affaires
             confirmées et des KYC validés (brique C8).
           </p>
         </div>

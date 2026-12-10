@@ -5,16 +5,18 @@ import Link from "next/link";
 // écrans de pilotage des clubs investisseurs :
 //   - Carte (CLB-1)        → /clubs
 //   - Tampon joueurs (CLB-4) → /clubs/joueurs
+//   - Animateurs (ADM-1)   → /clubs/animateurs
 //   - Console (CLB-6)     → /clubs/console
-// Les fiches CLB-2/3/5 sont des détours depuis ces écrans et ne portent
-// pas d'onglet. Composant SERVEUR pur : l'onglet actif est passé en
+// Les fiches CLB-2/3/5 et ADM-2 sont des détours depuis ces écrans et ne
+// portent pas d'onglet. Composant SERVEUR pur : l'onglet actif est passé en
 // prop par chaque page (pas de usePathname, pas de JS client).
-// L'onglet « ADM » (animateurs) et la vitrine régionale arriveront avec
-// les briques C7/C8.
+// L'onglet « Animateurs » (ADM-1) est arrivé avec la brique C7 ; la
+// vitrine régionale (CLB-V) reste pour la brique C8.
 
 const ONGLETS: { id: string; href: string; label: string }[] = [
   { id: "carte", href: "/clubs", label: "Carte" },
   { id: "joueurs", href: "/clubs/joueurs", label: "Tampon joueurs" },
+  { id: "animateurs", href: "/clubs/animateurs", label: "Animateurs" },
   { id: "console", href: "/clubs/console", label: "Console" },
 ];
 
