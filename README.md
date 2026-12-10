@@ -151,12 +151,13 @@ message « base du jeu non joignable », le reste du BO fonctionne.
   dept, VOISINAGE = limitrophes, NATIONALE = le reste ; idempotence R-CLB-4
   par upsert sur `@@unique([clubId, affaireId, mode])` ; mode SIMULATION,
   la bascule actif est un changement de JeuMode, spec §10) et **retirer une
-  affectation** (réversible tant qu'aucune session n'a consommé — garde en C4).
+  affectation** (réversible tant qu'aucune session n'a consommé — garde posée en C4).
   CLB-2 : trois volets (Clubs avec création, Affaires du dept avec
   Affecter/Retirer par club + affectations croisées hors dept, Joueurs du
   tampon en lecture seule — rattachement en C6). CLB-3 : identité + édition,
   affaires affectées triées portée puis note /20, affectation depuis le stock
-  (portée en préfixe d'option), membres et sessions en consultation (C4/C6).
+  (portée en préfixe d'option), membres et sessions en consultation (rendus
+  actionnables par C4/C6).
   La carte CLB-1 mène aux fiches (lien « Fiche département », clubs cliquables).
   Aucun changement de schéma : `git pull` puis `npm run dev` suffisent.
 - **C5 FAITE (brique « Clubs investisseurs », spec v3.1 §4 — flux n°2 « Joueurs »)** :
@@ -230,6 +231,39 @@ message « base du jeu non joignable », le reste du BO fonctionne.
   copie conforme du schéma du jeu (repo sylvagreen-club-v3), ne JAMAIS y lancer
   db push. Aucune migration des deux bases ; le client se régénère seul (postinstall
   double `prisma generate`) : `git pull` + `npm run dev` suffisent.
+- **C4 FAITE (brique « Clubs investisseurs », spec v3.1 §5/§7 étape 6 — branchement
+  chantier 2 : club à la création de session, catalogue pré-rempli)** : le BO crée la
+  session d'un club et pré-remplit son catalogue depuis les affaires affectées
+  (D-CLB0b, écritures via `prismaJeu` sur les tables du jeu — AUCUNE migration).
+  **Action `creerSession`** (`app/clubs/actions.ts`, pattern C3 : void + throw,
+  transaction interactive) : garde « au moins une affaire PRÊTE affectée » (statut
+  READY + type, montant, durée et note /20 saisis — même garde que « Simuler dans ce
+  club » côté jeu), création de la session (code d'invitation unique à 6 chiffres,
+  région du département, ouverte), 5 jalons T0-T4 (pattern seed du jeu : sans jalons
+  le FO croirait la partie terminée), puis copie CONFORME de `simulateReadyDealAction`
+  pour chaque affaire PRÊTE — `Deal` (status OPEN/PROGRAMMED selon `appearAtStep`,
+  `readyDealId` de traçabilité, région), échéancier standard recalculé par
+  `lib/engine/` (copie conforme du module pur du jeu, ne jamais diverger),
+  `ScheduleEntry`, script d'événements recopié via zod (items invalides ignorés,
+  jamais révélés avant leur mois d'ancrage, `.array().max(5)` côté jeu). Un club
+  PROSPECT passe ANIME à sa première session (§7-3) ; l'affectation n'est jamais
+  destructive (§5) : la session COPIE, le stock et l'affectation restent.
+  **Garde de consommation R-CLB-4** (reportée de C3) : `retirerAffectation` refuse
+  le retrait dès qu'une session du club a copié l'affaire (`Deal.readyDealId` dans
+  une session du club) — l'historique des parties est intangible.
+  **Fiche club CLB-3** : le volet Sessions liste toutes les sessions (code
+  d'invitation, ouverte/clôturée, nombre d'affaires au catalogue), mini-form
+  « Nouvelle session » (nom suggéré `Club · Session n+1`, masquée si club archivé)
+  et pills PRÊTE / à compléter sur les affaires affectées. L'envoi du code aux
+  membres et l'animation côté Player arrivent avec la brique C10.
+  **Schéma** : `prisma/jeu.prisma` gagne les enums `RiskProfile`/`DealStatus`/
+  `SchedulePhase`/`GameEventType`/`ScheduleTransformation`/`SessionStepStatus` et
+  les modèles `Deal`/`ScheduleEntry`/`GameEvent`/`SessionStep` — copie conforme du
+  schéma du jeu, SANS les relations vers les tables non déclarées ici (sessionId /
+  dealId restent des colonnes simples), ne JAMAIS y lancer db push. `lib/engine/
+  types.ts` et `lib/engine/schedule.ts` : copies conformes du jeu. Après `git
+  pull` : `npm install` requis (le postinstall double `prisma generate` régénère le
+  client du jeu avec les nouveaux modèles), puis `npm run dev`.
 - **A6 FAITE** : critères modulables + durcissement — écran Critères & administration réel :
   formulaire des 8 poids (PoidsForm, composant client : total en DIRECT, bouton bloqué tant
   que le total ne fait pas 20, chaque poids entier 0..6), action serveur enregistrerPoids

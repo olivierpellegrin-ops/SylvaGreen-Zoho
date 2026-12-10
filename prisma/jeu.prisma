@@ -237,3 +237,132 @@ model Position {
   status        PositionStatus @default(ACTIVE)
   membership    Membership     @relation(fields: [membershipId], references: [id])
 }
+
+
+// ---------------------------------------------------------------------------
+// Brique C4 (spec v3.1 §7 étape 6, « branchement chantier 2 ») : création
+// de session par le BO Zoho avec catalogue pré-rempli depuis les affaires
+// affectées au club. Deal, ScheduleEntry, GameEvent et SessionStep sont
+// repris À L'IDENTIQUE du schéma du jeu (repo sylvagreen-club-v3), SANS
+// les relations vers les tables non déclarées ici (positions, trésorerie,
+// playerSteps) : sessionId / dealId restent des colonnes simples, le BO
+// compte et écrit par ces clés. Le moteur d'échéancier standard vit dans
+// lib/engine/ : COPIE CONFORME du module pur du jeu — ne jamais diverger,
+// le jeu régénère l'échéancier à chaque simulation (source de vérité
+// unique, R3 du chantier affaires).
+// ⚠️ JAMAIS de db push sur ce schéma (règle C2b inchangée).
+// ---------------------------------------------------------------------------
+
+enum RiskProfile {
+  A
+  B
+  C
+}
+
+enum DealStatus {
+  OPEN
+  PROGRAMMED
+  CLOSED
+  SCENARIO_RUNNING
+}
+
+enum SchedulePhase {
+  ACOMPTE
+  AVANCEMENT
+  LOYER
+  VR
+  SORTIE
+  DIVIDENDE
+}
+
+enum GameEventType {
+  RETARD
+  DEFAUT
+  SINISTRE
+  SUCCES
+  SORTIE
+}
+
+enum ScheduleTransformation {
+  DELAY
+  SUSPEND
+  REDUCE
+  INCREASE
+  CLOSE
+}
+
+enum SessionStepStatus {
+  OPEN
+  COMPUTING
+  CLOSED
+}
+
+model Deal {
+  id                      String          @id @default(cuid())
+  sessionId               String
+  name                    String
+  beneficiary             String
+  activityDescription     String
+  assetDescription        String
+  type                    DealType
+  isCoupDeCoeur           Boolean         @default(false)
+  credibilityNote         Int
+  riskProfile             RiskProfile
+  // Montant souscrit de l'affaire : acompte du montage (crédit-bail)
+  // ou montant de la levée (capital).
+  targetAmountCents       Int
+  // Part d'un souscripteur : 10 % de l'acompte (crédit-bail, engagé =
+  // le double de la part) ou 50 000,00 € (capital, plafond par joueur).
+  partPerSubscriberCents  Int
+  expectedTriPercent      Float
+  durationMonths          Int
+  appearAtStep            Int             @default(0)
+  status                  DealStatus      @default(OPEN)
+  // Chantier affaires (G1) : traçabilité de la copie — l'affaire du
+  // catalogue a été créée par « Simuler dans ce club » depuis quelle
+  // ReadyDeal du stock. Sans clé étrangère : une même ReadyDeal est
+  // simulable dans plusieurs clubs, et le stock doit pouvoir vivre
+  // sa vie (retrait, nettoyage) sans réécrire l'histoire des parties.
+  readyDealId             String?
+  // Région administrative copiée depuis la ReadyDeal d'origine
+  // (ciblage géographique, spec §5).
+  region                  String?
+  createdAt               DateTime        @default(now())
+  updatedAt               DateTime        @updatedAt
+}
+
+model ScheduleEntry {
+  id          String        @id @default(cuid())
+  dealId      String
+  monthIndex  Int
+  phase       SchedulePhase
+  label       String?
+  amountCents Int
+
+  @@unique([dealId, monthIndex, phase])
+}
+
+model GameEvent {
+  id                 String              @id @default(cuid())
+  dealId             String
+  anchorMonth        Int
+  type               GameEventType
+  label              String
+  transformation     ScheduleTransformation
+  transformationParam Int?
+  isRevealed         Boolean             @default(false)
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+}
+
+model SessionStep {
+  id          String           @id @default(cuid())
+  sessionId   String
+  step        Int
+  status      SessionStepStatus @default(OPEN)
+  validatedAt DateTime?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@unique([sessionId, step])
+}
