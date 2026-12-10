@@ -1,4 +1,4 @@
-import { PrismaClient } from "../../generated/jeu";
+import { PrismaClient } from "../generated/jeu";
 
 // Second client Prisma (D-CLB0b, spec clubs v3.1) : la base DU JEU,
 // pour le pilotage clubs du BO Zoho. Instantiation PARESSEUSE : la
