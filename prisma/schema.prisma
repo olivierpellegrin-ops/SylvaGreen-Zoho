@@ -32,6 +32,13 @@ model Affaire {
   name          String
   beneficiary   String
   region        String?
+  // C0 (spec clubs v3.1 §3) : maille départementale des clubs. departement
+  // = 2 premiers caractères du Billing_Code du compte (fallback Account_Site)
+  // — BLOQUANT au contrôle de complétude A3-bis. ville = Billing_City,
+  // gps = "lat,lng" — indicatifs (affichage fiche + carte CLB-1 en C2).
+  departement   String?
+  ville         String?
+  gps           String?
   siren         String?
   etape         String? // étape Zoho (Négociation, Qualification…)
   produit       String? // CB / capital / participatif

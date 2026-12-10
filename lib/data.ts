@@ -9,6 +9,8 @@ export interface AffaireView {
   name: string;
   beneficiary: string;
   region: string;
+  departement: string;
+  ville: string;
   siren: string;
   etape: string;
   majZoho: string | null;
@@ -38,6 +40,9 @@ function toView(a: {
   name: string;
   beneficiary: string;
   region: string | null;
+  departement: string | null;
+  ville: string | null;
+  gps: string | null;
   siren: string | null;
   etape: string | null;
   produit: string | null;
@@ -63,6 +68,8 @@ function toView(a: {
     name: a.name,
     beneficiary: a.beneficiary,
     region: a.region ?? "—",
+    departement: a.departement ?? "—",
+    ville: a.ville ?? "—",
     siren: a.siren ?? "—",
     etape: a.etape ?? "—",
     majZoho: majLabel(a.zohoUpdatedAt),
@@ -76,8 +83,12 @@ function toView(a: {
     tri: pct(a.triPct),
     description: a.description ?? "",
     postes,
-    incomplete: !a.siren || !a.region,
-    manquants: [...(a.siren ? [] : ["SIREN"]), ...(a.region ? [] : ["région"])],
+    incomplete: !a.siren || !a.region || !a.departement,
+    manquants: [
+      ...(a.siren ? [] : ["SIREN"]),
+      ...(a.region ? [] : ["région"]),
+      ...(a.departement ? [] : ["département"]),
+    ],
   };
 }
 

@@ -107,6 +107,18 @@ cf. `.env.example`, jamais de vraies valeurs committées).
   inconnus = null, complétés côté jeu). Journalisation AuditLog `SELECTION` et `ENVOI_JEU`,
   succès comme échec. Aucune dépendance, aucun changement de schéma :
   `git pull` + `npm run dev`.
+- **C0 FAITE (brique « Clubs investisseurs », spec v3.1 §3)** : enrichissement du contrat
+  GamePushLog avec l'identité géographique du compte bénéficiaire — `departement`
+  (2 premiers caractères du Billing_Code, fallback Account_Site), `ville` (Billing_City),
+  `gps` (`"lat,lng"` depuis Billing_Latitude/Billing_Longitude). Nouvelles colonnes
+  `Affaire.departement` / `ville` / `gps` alimentées à la synchro (lecture élargie du
+  compte, toujours silencieusement tolérante). Contrôle de complétude A3-bis ÉTENDU :
+  une affaire sans département est INCOMPLÈTE au même titre que sans SIREN ou sans
+  région (le dept est la maille des clubs) ; ville et gps restent indicatifs (gps non
+  bloquant : la carte CLB-1 mettra un marqueur au centre du dept si absent). Écran
+  d'envoi : colonnes dept/ville ajoutées à la table des charges utiles.
+  ⚠ Après `git pull` : `npm run db:push` requis (3 nouvelles colonnes `Affaire`), puis
+  re-cliquer « Synchroniser » pour remplir le dept depuis les comptes.
 - **A6 FAITE** : critères modulables + durcissement — écran Critères & administration réel :
   formulaire des 8 poids (PoidsForm, composant client : total en DIRECT, bouton bloqué tant
   que le total ne fait pas 20, chaque poids entier 0..6), action serveur enregistrerPoids
