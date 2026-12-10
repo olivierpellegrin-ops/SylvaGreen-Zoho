@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
+import AffairesTabs from "@/components/bo/AffairesTabs";
 import BoHeader from "@/components/bo/BoHeader";
 import { affairesSelection } from "@/lib/data";
 import { retirerAffaire } from "@/lib/actions";
@@ -17,6 +18,7 @@ export default async function ASimulerPage() {
     <>
       <BoHeader who={session.user?.name ?? "Administrateur"} />
       <div className="bo-frame">
+        <AffairesTabs actif="simuler" />
         <h1>
           Affaires à simuler <small>sélection manuelle validée</small>
         </h1>

@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
+import AffairesTabs from "@/components/bo/AffairesTabs";
 import BoHeader from "@/components/bo/BoHeader";
 import PoidsForm from "@/components/bo/PoidsForm";
 import { listAudit, poidsCourants } from "@/lib/data";
@@ -18,6 +19,7 @@ export default async function CriteresPage() {
     <>
       <BoHeader who={session.user?.name ?? "Administrateur"} />
       <div className="bo-frame">
+        <AffairesTabs actif="criteres" />
         <h1>
           Critères &amp; administration{" "}
           <small>poids modulables · audit · archivage</small>
