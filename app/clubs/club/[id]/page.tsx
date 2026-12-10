@@ -12,13 +12,17 @@ import {
   modifierClub,
   retirerAffectation,
 } from "@/app/clubs/actions";
+import {
+  affecterAnimateur,
+  retirerAnimateurClub,
+} from "@/app/clubs/animateurs/actions";
 
 // Fiche club CLB-3 (brique C3, spec clubs v3.1 §9) — vue nationale
 // ADMINISTRATEUR (D-CLB0b) : identité et édition du club, affaires
 // affectées (tri portée puis note /20), affectation d'une affaire du
 // stock, membres (rattachement en C6), sessions et « Nouvelle session »
-// avec catalogue pré-rempli depuis les affaires affectées (brique C4 ;
-// animateur du club en C7).
+// avec catalogue pré-rempli depuis les affaires affectées (brique C4) ;
+// animateur du club, remplacement et retrait (brique C7, R-CLB-11).
 
 const TYPE_LABELS: Record<string, string> = {
   CREDIT_BAIL: "Crédit-bail",
@@ -38,6 +42,18 @@ function PillPortee({ portee }: { portee: string }) {
   const cls =
     portee === "LOCALE" ? "clb-pill-loc" : portee === "VOISINAGE" ? "clb-pill-vois" : "clb-pill-nat";
   return <span className={`clb-pill ${cls}`}>{portee}</span>;
+}
+
+// Statut d'un animateur du tampon (brique C7, R-CLB-11) : même rendu
+// que sur les écrans ADM-1/ADM-2.
+function PillAnimateur({ statut }: { statut: string }) {
+  if (statut === "EN_POSTE") {
+    return <span className="clb-pill clb-pill-poste">EN POSTE</span>;
+  }
+  if (statut === "ECARTE") {
+    return <span className="clb-pill clb-pill-eca">ÉCARTÉ</span>;
+  }
+  return <span className="clb-pill clb-pill-disp">DISPONIBLE</span>;
 }
 
 // Affaire PRÊTE au copiage en session (brique C4) : même garde que
@@ -107,6 +123,20 @@ export default async function FicheClubPage({
         (catalogueParSession.get(d.sessionId) ?? 0) + 1,
       );
     }
+
+    // Brique C7 (R-CLB-11) : animateur du club + tampon éligible
+    // (non écarté) pour l'affectation et le remplacement.
+    const [animateur, eligibles] = await Promise.all([
+      club.animateurId
+        ? jeu.animateurPotentiel.findUnique({
+            where: { id: club.animateurId },
+          })
+        : null,
+      jeu.animateurPotentiel.findMany({
+        where: { statut: { not: "ECARTE" } },
+        orderBy: { nom: "asc" },
+      }),
+    ]);
 
     const dept = departementParCode(club.codeDept);
 
@@ -196,6 +226,78 @@ export default async function FicheClubPage({
                 Maille départementale (R-CLB-1) : LOCALE = même dept,
                 VOISINAGE = départements limitrophes, NATIONALE = le reste.
                 La portée d&apos;une affectation est toujours recalculée.
+              </p>
+              <h2 className="clb-h2-suite">Animateur (R-CLB-11)</h2>
+              <div className="clb-frow">
+                <div className="clb-frow-main">
+                  {animateur ? (
+                    <>
+                      <strong>
+                        <Link href={`/clubs/animateurs/${animateur.id}`}>
+                          {animateur.nom}
+                        </Link>
+                      </strong>
+                      <span className="clb-frow-sub">
+                        {animateur.email}
+                        {animateur.disponibilite
+                          ? ` · ${animateur.disponibilite}`
+                          : ""}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <strong>Sans animateur</strong>
+                      <span className="clb-frow-sub">
+                        club sans animateur, en alerte sur l&apos;écran ADM-1
+                      </span>
+                    </>
+                  )}
+                </div>
+                {animateur ? (
+                  <div className="clb-frow-acts">
+                    <PillAnimateur statut={animateur.statut} />
+                  </div>
+                ) : null}
+              </div>
+              {club.statut !== "ARCHIVE" && eligibles.length > 0 ? (
+                <form action={affecterAnimateur} className="clb-form">
+                  <input type="hidden" name="clubId" value={club.id} />
+                  <div className="field clb-field-mini">
+                    <label htmlFor="anim-club">
+                      {animateur
+                        ? "Remplacer l'animateur"
+                        : "Affecter un animateur"}
+                    </label>
+                    <select id="anim-club" name="animateurId">
+                      {eligibles.map((an) => (
+                        <option key={an.id} value={an.id}>
+                          {`${an.nom} · ${
+                            an.statut === "EN_POSTE" ? "en poste" : "disponible"
+                          }${an.codeDept ? ` (${an.codeDept})` : ""}`}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <button className="btn solid" type="submit">
+                    {animateur ? "Remplacer" : "Affecter"}
+                  </button>
+                </form>
+              ) : null}
+              {club.statut !== "ARCHIVE" && animateur ? (
+                <form action={retirerAnimateurClub} className="clb-frow-act">
+                  <input type="hidden" name="clubId" value={club.id} />
+                  <button className="clb-btn-min retirer" type="submit">
+                    Retirer l&apos;animateur
+                  </button>
+                </form>
+              ) : null}
+              <p className="clb-note">
+                R-CLB-11 : UN SEUL animateur par club, choisi dans le tampon
+                des animateurs potentiels (onglet Animateurs, ADM-1) ; un
+                animateur peut porter plusieurs clubs et le remplacement
+                conserve l&apos;historique des sessions (rien n&apos;est
+                détruit, la colonne change de valeur). Le login BO animateur
+                arrive avec la brique C10.
               </p>
               <form action={modifierClub} className="clb-form">
                 <input type="hidden" name="clubId" value={club.id} />

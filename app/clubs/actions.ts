@@ -31,6 +31,11 @@ import { buildStandardSchedule, standardPartCents } from "@/lib/engine/schedule"
 //   - R-CLB-5 : une affaire sans département reste affectable en
 //     simulation (portée NATIONALE) ; le blocage en actif arrivera
 //     avec la bascule de mode.
+//   - R-CLB-9 (C7, §8bis) : une affaire FÉDÉRÉE est une NATIONALE
+//     confirmée, proposée dans plusieurs clubs SIMULTANÉMENT —
+//     toutes les souscriptions remonteront dans la base unique
+//     (model Souscription) et le taux de remplissage GLOBAL de
+//     l'affaire pilotera la clôture en mode actif.
 
 async function administrateur(): Promise<string> {
   const session = await auth();
@@ -75,11 +80,15 @@ export async function creerClub(formData: FormData): Promise<void> {
 }
 
 // §7 étape 4 / CLB-2 / CLB-3 : affecter une affaire du stock à un
-// club. Portée calculée (R-CLB-1), idempotent (R-CLB-4).
+// club. Portée calculée (R-CLB-1), idempotent (R-CLB-4), fédérée
+// optionnelle (R-CLB-9, C7 : une NATIONALE confirmée seulement).
 export async function affecterAffaire(formData: FormData): Promise<void> {
   const qui = await administrateur();
   const clubId = String(formData.get("clubId") ?? "");
   const affaireId = String(formData.get("affaireId") ?? "");
+  // Case « fédérée » du pool de la console (C7, R-CLB-9) :
+  // absente = affaire simplement partagée, non fédérée.
+  const federee = formData.get("federee") !== null;
 
   const jeu = prismaJeu();
   const club = await jeu.club.findUnique({ where: { id: clubId } });
@@ -92,6 +101,18 @@ export async function affecterAffaire(formData: FormData): Promise<void> {
 
   const portee = porteeEntre(club.codeDept, affaire.departement);
 
+  // Garde R-CLB-9 (C7) : une affaire fédérée est une NATIONALE
+  // confirmée. La case cochée sur une LOCALE/VOISINAGE est refusée —
+  // l'affaire redevient fédérable si son département est réparé côté
+  // stock et que la portée recalculée repasse NATIONALE.
+  if (federee && portee !== "NATIONALE") {
+    throw new Error(
+      "Une affaire fédérée est une NATIONALE confirmée (R-CLB-9) : cette affaire est " +
+        portee +
+        " pour ce club. Décochez « fédérée », ou complétez le département de l'affaire côté stock.",
+    );
+  }
+
   await jeu.clubAffaire.upsert({
     where: {
       clubId_affaireId_mode: { clubId, affaireId, mode: "SIMULATION" },
@@ -101,12 +122,13 @@ export async function affecterAffaire(formData: FormData): Promise<void> {
       affaireId,
       portee,
       mode: "SIMULATION",
+      federee,
       affectePar: qui,
     },
     // Ré-affecter une affaire déjà affectée : sans doublon (R-CLB-4),
     // la portée est simplement recalculée (le dept a pu être réparé
-    // côté Zoho entre-temps).
-    update: { portee, affectePar: qui, affecteAt: new Date() },
+    // côté Zoho entre-temps) et le drapeau fédéré suit la case.
+    update: { portee, federee, affectePar: qui, affecteAt: new Date() },
   });
 
   revalidatePath("/clubs");

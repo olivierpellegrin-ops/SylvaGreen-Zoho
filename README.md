@@ -264,6 +264,47 @@ message « base du jeu non joignable », le reste du BO fonctionne.
   types.ts` et `lib/engine/schedule.ts` : copies conformes du jeu. Après `git
   pull` : `npm install` requis (le postinstall double `prisma generate` régénère le
   client du jeu avec les nouveaux modèles), puis `npm run dev`.
+- **C7 FAITE (brique « Clubs investisseurs », spec v3.1 §8bis — préparation du mode
+  actif)** : affaires FÉDÉRÉES (R-CLB-9) et tampon des ANIMATEURS potentiels
+  (R-CLB-11), sur les tables posées côté jeu en v3.8.0. **Schéma**
+  (`prisma/jeu.prisma`, copie conforme du schéma du jeu, AUCUNE migration, JAMAIS
+  de db push) : enum `AnimateurStatut`, `Club.animateurId` (clé simple SANS
+  relation : le tampon vit sa vie sans jamais réécrire le club ; null = club sans
+  animateur, en alerte sur ADM-1), `ClubAffaire.federee` (drapeau d'une NATIONALE
+  confirmée), modèles `AnimateurPotentiel` (`zohoContactId` posé dès maintenant
+  pour le flux Zoho n°3 « Animateur SylvaGreen » à venir : idempotence en une
+  seule migration) et `Souscription` (base UNIQUE des souscriptions multi-clubs,
+  une ligne par joueur × affaire, écrite par le jeu en mode actif et LUE ici).
+  **Flag fédérée (R-CLB-9)** : `affecterAffaire` lit la case « fédérée » du pool
+  de la console — garde stricte : une fédérée est une NATIONALE confirmée (refus
+  explicite sur LOCALE/VOISINAGE, le drapeau suit la case au re-affectage). La
+  fedbox passe au DRAPEAU (plus d'heuristique NATIONALE + 2 clubs) et affiche le
+  taux de remplissage GLOBAL de chaque affaire fédérée (« souscrit X € / cible
+  Y € (Z %) », lu par `souscription.groupBy` — 0,00 € en simulation : le jeu
+  n'écrit cette table qu'en mode actif, le club n'est qu'un canal d'entrée).
+  **Animateurs (R-CLB-11, D-CLB3, écrans ADM-1/ADM-2)** : `app/clubs/animateurs/`
+  (actions + liste + fiche). UN SEUL animateur par club, un animateur peut porter
+  plusieurs clubs ; le remplacement change la colonne `club.animateurId` sans
+  rien détruire (l'historique des sessions reste intact), l'ancien repasse
+  DISPONIBLE s'il n'anime plus rien, le nouveau passe EN POSTE (statuts
+  automatiques). JAMAIS supprimé : « Écarter » pose ECARTE sans toucher aux clubs
+  animés, « Restaurer » ramène DISPONIBLE. L'email est unique dès la saisie
+  manuelle (login du futur BO animateur, C10). ADM-1 (onglet « Animateurs ») :
+  KPIs (en poste, disponibles, écartés, clubs sans animateur), alerte des clubs
+  actifs sans animateur, une ligne par candidat (territoire, clubs animés,
+  disponibilité), affectation à un club libre, saisie manuelle (nom, email, dept
+  parmi les 96, disponibilité). ADM-2 : fiche candidat, clubs animés avec pour
+  chacun la dernière session et son code d'invitation, retrait club par club,
+  affectation à un autre club libre, écarter/restaurer. Le code d'activation du
+  club (§8-ter) et la connexion BO animateur arrivent avec la brique C10.
+  **Fiche club CLB-3** : ligne animateur (lien ADM-2, pill de statut) ou « sans
+  animateur, en alerte sur ADM-1 », form de remplacement (tampon non écarté) et
+  bouton de retrait, masqués si club archivé. **CSS** : une seule classe neuve
+  `.clb-pill-poste` (EN POSTE), le reste réutilise les tokens communs. Après
+  `git pull` : `npm install` requis (double `prisma generate` : le client du jeu
+  gagne `AnimateurPotentiel`/`Souscription`), puis `npm run dev`. Côté jeu
+  (v3.8.0) : `git pull` + `npm install` + `npm run db:push` + `npm run db:seed`
+  (3 animateurs de démo dont Chastang, EN_POSTE sur le club Corrèze).
 - **A6 FAITE** : critères modulables + durcissement — écran Critères & administration réel :
   formulaire des 8 poids (PoidsForm, composant client : total en DIRECT, bouton bloqué tant
   que le total ne fait pas 20, chaque poids entier 0..6), action serveur enregistrerPoids
