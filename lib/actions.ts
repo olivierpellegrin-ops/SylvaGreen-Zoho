@@ -45,6 +45,9 @@ export async function synchroniserTampon(): Promise<void> {
             beneficiary: d.beneficiary,
             region: d.region,
             siren: d.siren,
+            departement: d.departement,
+            ville: d.ville,
+            gps: d.gps,
             etape: d.etape,
             produit: d.produit,
             amountCents: d.amountCents,
@@ -62,6 +65,9 @@ export async function synchroniserTampon(): Promise<void> {
         existante.beneficiary !== d.beneficiary ||
         existante.region !== d.region ||
         existante.siren !== d.siren ||
+        existante.departement !== d.departement ||
+        existante.ville !== d.ville ||
+        existante.gps !== d.gps ||
         existante.etape !== d.etape ||
         existante.produit !== d.produit ||
         existante.amountCents !== d.amountCents ||
@@ -79,6 +85,9 @@ export async function synchroniserTampon(): Promise<void> {
           beneficiary: d.beneficiary,
           region: d.region,
           siren: d.siren,
+          departement: d.departement,
+          ville: d.ville,
+          gps: d.gps,
           etape: d.etape,
           produit: d.produit,
           amountCents: d.amountCents,
@@ -91,13 +100,16 @@ export async function synchroniserTampon(): Promise<void> {
       });
       misesAJour++;
     }
-    // Contrôle de complétude (A3-bis) : une affaire sans SIREN ou sans région
-    // est incomplète — badge dans le tampon, écartée du sélecteur de due
-    // diligence. Décompte affiché dans la pastille de synchro.
+    // Contrôle de complétude (A3-bis, étendu C0 — spec clubs v3.1 §3) : une
+    // affaire sans SIREN, sans région ou sans DÉPARTEMENT est incomplète —
+    // badge dans le tampon, écartée du sélecteur de due diligence. Le dept
+    // est bloquant au même titre que la région (maille départementale des
+    // clubs) ; ville et gps restent purement indicatifs. Décompte affiché
+    // dans la pastille de synchro.
     const incompletes = await prisma.affaire.count({
       where: {
         status: { not: "ARCHIVEE" },
-        OR: [{ siren: null }, { region: null }],
+        OR: [{ siren: null }, { region: null }, { departement: null }],
       },
     });
     meta = { totales: deals.length, creees, misesAJour, inchangees, incompletes };

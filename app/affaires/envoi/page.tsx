@@ -31,6 +31,8 @@ export default async function EnvoiPage() {
                 <th>Affaire</th>
                 <th>zohoDealId</th>
                 <th>region</th>
+                <th>dept</th>
+                <th>ville</th>
                 <th>credibilityNote</th>
                 <th>financeur</th>
                 <th>Statut</th>
@@ -46,6 +48,8 @@ export default async function EnvoiPage() {
                     <code>{l.zohoDealId}</code>
                   </td>
                   <td>{l.payload.region ?? "—"}</td>
+                  <td>{l.payload.departement ?? "—"}</td>
+                  <td>{l.payload.ville ?? "—"}</td>
                   <td>{l.payload.credibilityNote ?? "—"}</td>
                   <td>{l.payload.financeur ?? "—"}</td>
                   <td>

@@ -4,13 +4,18 @@ import { prisma } from "@/lib/db";
 // du jeu (chantier 2). Idempotence par unicité de zohoDealId. Les champs
 // inconnus restent null : l'affaire arrive NOUVELLE côté jeu et sera
 // complétée à l'édition. Le financeur figure dans le payload (affichage
-// frontoffice demandé par Olivier, cf. A3 étendu).
+// frontoffice demandé par Olivier, cf. A3 étendu). C0 (spec clubs v3.1 §3) :
+// departement (maille départementale des clubs, bloquant côté tampon) /
+// ville / gps ("lat,lng") lus sur le compte bénéficiaire à la synchro.
 
 export interface PayloadJeu {
   zohoDealId: string;
   name: string;
   beneficiary: string;
   region: string | null;
+  departement: string | null;
+  ville: string | null;
+  gps: string | null;
   financeur: string | null;
   credibilityNote: number | null;
   description: string | null;
@@ -27,6 +32,9 @@ export function payloadJeuDe(a: {
   name: string;
   beneficiary: string;
   region: string | null;
+  departement: string | null;
+  ville: string | null;
+  gps: string | null;
   financeur: string | null;
   produit: string | null;
   amountCents: number | null;
@@ -46,6 +54,9 @@ export function payloadJeuDe(a: {
     name: a.name,
     beneficiary: a.beneficiary,
     region: a.region,
+    departement: a.departement,
+    ville: a.ville,
+    gps: a.gps,
     financeur: a.financeur,
     credibilityNote: last ? last.note : null,
     description: a.description,

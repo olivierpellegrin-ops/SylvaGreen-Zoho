@@ -33,6 +33,16 @@ export interface DealTampon {
   // lireTamponZoho. Ils conditionnent le contrôle de complétude (A3-bis).
   region: string | null;
   siren: string | null;
+  // C0 (spec clubs v3.1 §3) : identité géographique du compte bénéficiaire
+  // pour la maille départementale des clubs. departement = 2 premiers
+  // caractères du Billing_Code (code postal), fallback Account_Site —
+  // BLOQUANT au même titre que la région (A3-bis). ville = Billing_City
+  // (affichage fiche + carte). gps = "lat,lng" (Billing_Latitude /
+  // Billing_Longitude) — NON bloquant, la carte CLB-1 mettra un marqueur
+  // au centre du dept si absent.
+  departement: string | null;
+  ville: string | null;
+  gps: string | null;
   etape: string | null;
   produit: string | null;
   amountCents: number | null;
@@ -120,6 +130,9 @@ function versDealTampon(d: DealBrut): DealTampon {
     beneficiary: d.Account_Name?.name?.trim() || "—",
     region: null, // rempli depuis le compte dans lireTamponZoho
     siren: null, // rempli depuis le compte dans lireTamponZoho
+    departement: null, // rempli depuis le compte dans lireTamponZoho (C0)
+    ville: null, // rempli depuis le compte dans lireTamponZoho (C0)
+    gps: null, // rempli depuis le compte dans lireTamponZoho (C0)
     etape: d.Stage?.trim() || null,
     produit: d.Type_de_produit?.trim() || null,
     amountCents: montant != null && Number.isFinite(montant) ? montant : null,
@@ -174,53 +187,100 @@ export async function lireTamponZoho(): Promise<DealTampon[]> {
       break;
     }
   }
-  // Région (Billing_State) et SIREN (champ SIRET) du compte bénéficiaire :
-  // ces données vivent sur le COMPTE, pas sur l'affaire. Lecture
-  // silencieusement tolérante : un refus (compte absent, scope Accounts
-  // manquant) laisse la valeur vide et ne fait jamais échouer la synchro —
-  // l'affaire sera alors marquée incomplète (contrôle de complétude A3-bis).
-  const comptes = new Map<string, { region: string | null; siren: string | null }>();
+  // Région (Billing_State), SIREN (champ SIRET) et identité géographique
+  // C0 (departement/ville/gps) du compte bénéficiaire : ces données vivent
+  // sur le COMPTE, pas sur l'affaire. Lecture silencieusement tolérante :
+  // un refus (compte absent, scope Accounts manquant) laisse la valeur
+  // vide et ne fait jamais échouer la synchro — l'affaire sera alors
+  // marquée incomplète (contrôle de complétude A3-bis, dept bloquant
+  // depuis C0).
+  const comptes = new Map<
+    string,
+    {
+      region: string | null;
+      siren: string | null;
+      departement: string | null;
+      ville: string | null;
+      gps: string | null;
+    }
+  >();
   for (const id of new Set(comptesIds.filter(Boolean))) {
-    comptes.set(id, await regionEtSirenDuCompte(id));
+    comptes.set(id, await identiteGeoDuCompte(id));
   }
   tampon.forEach((t, i) => {
     const c = comptes.get(comptesIds[i]);
     t.region = c?.region ?? null;
     t.siren = c?.siren ?? null;
+    t.departement = c?.departement ?? null;
+    t.ville = c?.ville ?? null;
+    t.gps = c?.gps ?? null;
   });
   return tampon;
 }
 
 /**
- * Région (Billing_State, convention SylvaGreen, cf. rapports natifs Zoho) et
- * SIREN (champ SIRET, 9 premiers chiffres) du compte bénéficiaire. Nulls
- * silencieux en cas de refus : l'affaire sera marquée incomplète par le
- * contrôle de complétude de la synchro (A3-bis).
+ * Région (Billing_State, convention SylvaGreen, cf. rapports natifs Zoho),
+ * SIREN (champ SIRET, 9 premiers chiffres) et identité géographique C0 du
+ * compte bénéficiaire : departement (2 premiers caractères du Billing_Code,
+ * fallback Account_Site), ville (Billing_City), gps ("lat,lng" depuis
+ * Billing_Latitude/Billing_Longitude). Nulls silencieux en cas de refus :
+ * l'affaire sera marquée incomplète par le contrôle de complétude de la
+ * synchro (A3-bis) — le departement y est bloquant comme la région, le gps
+ * ne l'est jamais (marqueur au centre du dept côté carte).
  */
-async function regionEtSirenDuCompte(
+async function identiteGeoDuCompte(
   compteId: string
-): Promise<{ region: string | null; siren: string | null }> {
+): Promise<{
+  region: string | null;
+  siren: string | null;
+  departement: string | null;
+  ville: string | null;
+  gps: string | null;
+}> {
   try {
     const token = await accessToken();
     const res = await fetch(
-      `${ZOHO_CRM}/Accounts/${compteId}?fields=Billing_State,SIRET`,
+      `${ZOHO_CRM}/Accounts/${compteId}?fields=Billing_State,SIRET,Billing_Code,Account_Site,Billing_City,Billing_Latitude,Billing_Longitude`,
       {
         headers: { Authorization: `Zoho-oauthtoken ${token}` },
         cache: "no-store",
       }
     );
-    if (!res.ok) return { region: null, siren: null };
+    if (!res.ok)
+      return { region: null, siren: null, departement: null, ville: null, gps: null };
     const body = (await res.json()) as {
-      data?: { Billing_State?: string | null; SIRET?: string | null }[];
+      data?: {
+        Billing_State?: string | null;
+        SIRET?: string | null;
+        Billing_Code?: string | null;
+        Account_Site?: string | null;
+        Billing_City?: string | null;
+        Billing_Latitude?: string | number | null;
+        Billing_Longitude?: string | number | null;
+      }[];
     };
     const c = body.data?.[0];
     const sirenChiffres = String(c?.SIRET ?? "").replace(/\D/g, "");
+    const deptBrut = String(c?.Billing_Code ?? "").trim() || String(c?.Account_Site ?? "").trim();
+    const deptMatch = deptBrut.match(/^(\d{2})/);
+    const lat = Number(c?.Billing_Latitude);
+    const lng = Number(c?.Billing_Longitude);
+    const gpsValide =
+      c?.Billing_Latitude != null &&
+      c?.Billing_Latitude !== "" &&
+      c?.Billing_Longitude != null &&
+      c?.Billing_Longitude !== "" &&
+      Number.isFinite(lat) &&
+      Number.isFinite(lng);
     return {
       region: c?.Billing_State?.trim() || null,
       siren: sirenChiffres.length >= 9 ? sirenChiffres.slice(0, 9) : null,
+      departement: deptMatch ? deptMatch[1] : null,
+      ville: c?.Billing_City?.trim() || null,
+      gps: gpsValide ? `${lat},${lng}` : null,
     };
   } catch {
-    return { region: null, siren: null };
+    return { region: null, siren: null, departement: null, ville: null, gps: null };
   }
 }
 
