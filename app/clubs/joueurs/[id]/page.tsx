@@ -13,6 +13,7 @@ import {
   rattacherJoueur,
   restaurerJoueur,
   retirerRattachement,
+  validerKycJoueur,
 } from "@/app/clubs/joueurs/actions";
 
 // Fiche joueur CLB-5 (brique C6, spec v3.1 §9) : la fiche ADMINISTRATEUR
@@ -110,6 +111,17 @@ export default async function FicheJoueurPage({
     const nomComplet = [joueur.prenom, joueur.nom].filter(Boolean).join(" ");
     const regionJoueur = joueur.codeDept ? regionDe(joueur.codeDept) : null;
 
+    // C8 : statut KYC du compte rapproché (R-CLB-10) — la validation
+    // SOUMIS → VALIDE est posée par l'administrateur, bouton ci-dessous.
+    const kycOk = user?.kycStatut === "VALIDE";
+    const kycSoumis = user?.kycStatut === "SOUMIS";
+    const kycSoumisLe = user?.kycSoumisAt
+      ? new Date(user.kycSoumisAt).toLocaleDateString("fr-FR")
+      : null;
+    const kycValideLe = user?.kycValideAt
+      ? new Date(user.kycValideAt).toLocaleDateString("fr-FR")
+      : null;
+
     const etapes = [
       { n: 1, titre: "Tampon", fait: true, sous: "poussé depuis Zoho" },
       {
@@ -127,8 +139,14 @@ export default async function FicheJoueurPage({
       {
         n: 4,
         titre: "Investisseur identifié",
-        fait: false,
-        sous: "KYC à venir (brique C8)",
+        fait: kycOk,
+        sous: !user
+          ? "compte joueur attendu"
+          : kycOk
+            ? `KYC validé le ${kycValideLe}`
+            : kycSoumis
+              ? "KYC soumis, à valider"
+              : "KYC à compléter côté jeu",
       },
     ];
 
@@ -332,16 +350,39 @@ export default async function FicheJoueurPage({
                 </span>
               </div>
               <div className="clb-frow">
-                <span className="clb5-todo">• KYC / IBAN</span>
-                <span className="clb-frow-sub">
-                  validation d'identité à venir (brique C8)
+                <span className={kycOk ? "clb5-ok" : "clb5-todo"}>
+                  {kycOk ? "✓" : "•"} KYC / IBAN
                 </span>
+                <span className="clb-frow-sub">
+                  {!user
+                    ? "compte joueur attendu (rapprochement par email)"
+                    : kycOk
+                      ? `IBAN validé le ${kycValideLe}`
+                      : kycSoumis
+                        ? `soumis le ${kycSoumisLe}, en attente de validation`
+                        : "IBAN à saisir dans les paramètres du jeu"}
+                </span>
+                {kycSoumis && (
+                  <form action={validerKycJoueur}>
+                    <input type="hidden" name="joueurId" value={joueur.id} />
+                    <button className="clb-btn-min" type="submit">
+                      Valider le KYC
+                    </button>
+                  </form>
+                )}
               </div>
 
               <div className="clb5-barriere">
-                Barrière du mode actif (R-CLB-10) : la bascule du club en mode
-                ACTIF exigera un KYC validé pour chaque membre — le contrôle
-                arrive avec la brique C8.
+                Barrière du mode actif (R-CLB-10, posée en C8) : la bascule du
+                club en mode ACTIF exige un KYC validé pour chaque membre. Ce
+                joueur :{" "}
+                {kycOk
+                  ? "KYC validé, condition d&apos;identification remplie."
+                  : kycSoumis
+                    ? "KYC soumis, à valider ci-dessus."
+                    : user
+                      ? "KYC à compléter dans ses paramètres côté jeu."
+                      : "compte joueur à créer (inscription côté jeu)."}
               </div>
 
               <div className="clb5-zonehead">Espace investisseur</div>
@@ -402,8 +443,8 @@ export default async function FicheJoueurPage({
               <div className="clb5-zonehead">Vitrine régionale</div>
               <p className="clb5-vitrine">
                 {regionJoueur
-                  ? `Région ${regionJoueur} — la vitrine régionale CLB-V (brique C8) affichera à ce joueur les clubs de sa région.`
-                  : "Région inconnue (département à compléter côté Zoho) — la vitrine régionale CLB-V arrive en brique C8."}
+                  ? `Région ${regionJoueur} — la vitrine régionale CLB-V (brique C8, livrée côté jeu) affiche à ce joueur les clubs de sa région depuis la page Vitrine du front-office.`
+                  : "Région inconnue (département à compléter côté Zoho) — la vitrine régionale CLB-V est livrée côté jeu (page Vitrine du front-office)."}
               </p>
             </div>
           </div>

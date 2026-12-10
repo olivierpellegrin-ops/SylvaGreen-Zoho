@@ -1,8 +1,9 @@
 // KPI du tampon joueurs (brique C6, écrans CLB-4 et CLB-6) : une ligne
-// de compteurs partagée par le tampon et la console. Le compteur KYC
-// restera à 0 jusqu'à la brique C8 (validation d'identité) : il est
-// affiché dès maintenant pour montrer la barrière du mode actif
-// (R-CLB-10). Composant serveur pur, styles .clb-kpis/.clb-kpi (C2b).
+// de compteurs partagée par le tampon et la console. Depuis la brique
+// C8, le compteur KYC compte les joueurs du tampon dont le compte
+// rapproché par email a un KYC validé (validation posée en CLB-5) :
+// il matérialise la barrière du mode actif (R-CLB-10). Composant
+// serveur pur, styles .clb-kpis/.clb-kpi (C2b).
 
 export default function JoueursKpis({
   tampon,

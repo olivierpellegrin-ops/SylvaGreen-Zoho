@@ -11,7 +11,9 @@ import Link from "next/link";
 // portent pas d'onglet. Composant SERVEUR pur : l'onglet actif est passé en
 // prop par chaque page (pas de usePathname, pas de JS client).
 // L'onglet « Animateurs » (ADM-1) est arrivé avec la brique C7 ; la
-// vitrine régionale (CLB-V) reste pour la brique C8.
+// vitrine régionale (CLB-V) a été livrée en C8 côté jeu (page Vitrine
+// du front-office) : le BO n'en porte pas d'écran, il lit les mêmes
+// données.
 
 const ONGLETS: { id: string; href: string; label: string }[] = [
   { id: "carte", href: "/clubs", label: "Carte" },
