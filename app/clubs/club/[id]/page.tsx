@@ -8,6 +8,7 @@ import ClubsTabs from "@/components/bo/ClubsTabs";
 import { departementParCode, porteeEntre } from "@/lib/departements";
 import {
   affecterAffaire,
+  creerSession,
   modifierClub,
   retirerAffectation,
 } from "@/app/clubs/actions";
@@ -15,9 +16,9 @@ import {
 // Fiche club CLB-3 (brique C3, spec clubs v3.1 §9) — vue nationale
 // ADMINISTRATEUR (D-CLB0b) : identité et édition du club, affaires
 // affectées (tri portée puis note /20), affectation d'une affaire du
-// stock, membres (lecture seule — rattachement en C6), sessions
-// (lecture seule — catalogue pré-rempli et « Nouvelle session » en
-// C4, animateur du club en C7).
+// stock, membres (rattachement en C6), sessions et « Nouvelle session »
+// avec catalogue pré-rempli depuis les affaires affectées (brique C4 ;
+// animateur du club en C7).
 
 const TYPE_LABELS: Record<string, string> = {
   CREDIT_BAIL: "Crédit-bail",
@@ -39,6 +40,25 @@ function PillPortee({ portee }: { portee: string }) {
   return <span className={`clb-pill ${cls}`}>{portee}</span>;
 }
 
+// Affaire PRÊTE au copiage en session (brique C4) : même garde que
+// « Simuler dans ce club » côté jeu — une affaire incomplète n'est
+// pas copiée dans le catalogue de la session.
+function affairePrete(a: {
+  status: string;
+  productType: string | null;
+  targetAmountCents: number | null;
+  durationMonths: number | null;
+  credibilityNote: number | null;
+}): boolean {
+  return (
+    a.status === "READY" &&
+    a.productType !== null &&
+    a.targetAmountCents !== null &&
+    a.durationMonths !== null &&
+    a.credibilityNote !== null
+  );
+}
+
 export default async function FicheClubPage({
   params,
 }: {
@@ -55,8 +75,8 @@ export default async function FicheClubPage({
     const club = await jeu.club.findUnique({ where: { id } });
     if (!club) notFound();
 
-    const [sessionLiee, membres, affectations, stock] = await Promise.all([
-      jeu.clubSession.findFirst({
+    const [sessions, membres, affectations, stock] = await Promise.all([
+      jeu.clubSession.findMany({
         where: { clubId: id },
         orderBy: { createdAt: "desc" },
       }),
@@ -73,6 +93,20 @@ export default async function FicheClubPage({
         orderBy: [{ departement: "asc" }, { name: "asc" }],
       }),
     ]);
+
+    // Catalogue de chaque session (brique C4) : nombre d'affaires
+    // copiées par session, compté en mémoire depuis les Deal.
+    const deals = await jeu.deal.findMany({
+      where: { sessionId: { in: sessions.map((s) => s.id) } },
+      select: { sessionId: true },
+    });
+    const catalogueParSession = new Map<string, number>();
+    for (const d of deals) {
+      catalogueParSession.set(
+        d.sessionId,
+        (catalogueParSession.get(d.sessionId) ?? 0) + 1,
+      );
+    }
 
     const dept = departementParCode(club.codeDept);
 
@@ -139,9 +173,9 @@ export default async function FicheClubPage({
               <div className="val">{membres.length}</div>
             </div>
             <div className="kpi">
-              <div className="lab">Session liée</div>
+              <div className="lab">Dernière session</div>
               <div className="val or">
-                {sessionLiee ? sessionLiee.invitationCode : "—"}
+                {sessions.length > 0 ? sessions[0].invitationCode : "—"}
               </div>
             </div>
           </div>
@@ -237,6 +271,11 @@ export default async function FicheClubPage({
                     </div>
                     <div className="clb-frow-acts">
                       <PillPortee portee={x.portee} />
+                      {affairePrete(x.affaire) ? (
+                        <span className="clb-pill clb-pill-anime">PRÊTE</span>
+                      ) : (
+                        <span className="clb-pill clb-pill-pros">à compléter</span>
+                      )}
                       <form action={retirerAffectation}>
                         <input type="hidden" name="affectationId" value={x.id} />
                         <button className="clb-btn-min retirer" type="submit">
@@ -276,13 +315,14 @@ export default async function FicheClubPage({
                 </form>
               )}
               <p className="clb-note">
-                R-CLB-4 : ré-affecter est sans effet de doublon, le retrait est
-                réversible tant qu&apos;aucune session n&apos;a consommé
-                l&apos;affaire (garde à venir en C4).
+                R-CLB-4 : ré-affecter est sans effet de doublon ; dès
+                qu&apos;une session du club a copié l&apos;affaire (brique
+                C4), le retrait est refusé — l&apos;historique des parties
+                est intangible.
               </p>
             </div>
 
-            {/* ----- Membres + sessions (lecture seule en C3) ----- */}
+            {/* ----- Membres + sessions ----- */}
             <div className="card">
               <h2>Membres ({membres.length})</h2>
               {membres.length === 0 ? (
@@ -315,24 +355,52 @@ export default async function FicheClubPage({
                   Rattacher un joueur du tampon →
                 </Link>
               </div>
-              <h2 className="clb-h2-suite">Sessions ({sessionLiee ? 1 : 0})</h2>
-              {sessionLiee ? (
-                <div className="clb-frow">
-                  <div className="clb-frow-main">
-                    <strong>{sessionLiee.name}</strong>
-                    <span className="clb-frow-sub">
-                      code {sessionLiee.invitationCode} ·{" "}
-                      {sessionLiee.isOpen ? "ouverte" : "clôturée"}
-                    </span>
-                  </div>
-                </div>
-              ) : (
+              <h2 className="clb-h2-suite">Sessions ({sessions.length})</h2>
+              {sessions.length === 0 ? (
                 <p className="clb-vide">
-                  Aucune session rattachée — la création de session avec
-                  catalogue pré-rempli depuis les affaires affectées arrive
-                  avec la brique C4.
+                  Aucune session — créez-en une ci-dessous : le catalogue est
+                  pré-rempli depuis les affaires affectées PRÊTES (la copie
+                  n&apos;est jamais destructive, l&apos;affectation reste).
                 </p>
+              ) : (
+                sessions.map((s) => (
+                  <div key={s.id} className="clb-frow">
+                    <div className="clb-frow-main">
+                      <strong>{s.name}</strong>
+                      <span className="clb-frow-sub">
+                        {`code ${s.invitationCode} · ${s.isOpen ? "ouverte" : "clôturée"} · ${catalogueParSession.get(s.id) ?? 0} affaire(s) au catalogue`}
+                      </span>
+                    </div>
+                  </div>
+                ))
               )}
+              {club.statut === "ARCHIVE" ? (
+                <p className="clb-note">
+                  Club archivé : plus de nouvelle session.
+                </p>
+              ) : (
+                <form action={creerSession} className="clb-form">
+                  <input type="hidden" name="clubId" value={club.id} />
+                  <div className="field clb-field-mini">
+                    <label htmlFor="nom-session">Nouvelle session</label>
+                    <input
+                      id="nom-session"
+                      name="nom"
+                      defaultValue={`${club.nom} · Session ${sessions.length + 1}`}
+                    />
+                  </div>
+                  <button className="btn gold" type="submit">
+                    Créer (catalogue pré-rempli)
+                  </button>
+                </form>
+              )}
+              <p className="clb-note">
+                Le code d&apos;invitation à 6 chiffres est affiché ici dès la
+                création — son envoi aux membres et la relance arrivent avec
+                la brique C10. Seules les affaires affectées PRÊTES sont
+                copiées au catalogue ; les affaires « à compléter » restent
+                affectées, à compléter côté stock avant une prochaine session.
+              </p>
               <p className="clb-note">
                 Le joueur rapproché par email joue via son compte Player ; les
                 parties jouées restent attachées à son Player, jamais au club.

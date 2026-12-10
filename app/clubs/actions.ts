@@ -1,10 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 
 import { auth } from "@/lib/auth";
 import { prismaJeu } from "@/lib/dbJeu";
-import { departementParCode, porteeEntre } from "@/lib/departements";
+import { departementParCode, porteeEntre, regionDe } from "@/lib/departements";
+import { buildStandardSchedule, standardPartCents } from "@/lib/engine/schedule";
 
 // Brique C3 (chantier « Clubs investisseurs », spec v3.1 §7/§8) —
 // actions d'affectation d'affaires et de pilotage des clubs, dans le
@@ -22,9 +24,10 @@ import { departementParCode, porteeEntre } from "@/lib/departements";
 //     la bascule de mode est un changement de JeuMode (spec §10) ;
 //     aujourd'hui les affectations naissent en SIMULATION ;
 //   - R-CLB-4 : idempotence (@@unique clubId+affaireId+mode, upsert)
-//     et retrait réversible tant qu'aucune session n'a consommé —
-//     aucune consommation n'existe encore (le catalogue pré-rempli
-//     de session arrive en C4, qui ajoutera le garde) ;
+//     et retrait réversible tant qu'aucune session n'a consommé
+//     l'affaire — depuis C4, la session copie l'affaire affectée
+//     dans son catalogue et le retrait devient refusé (garde dans
+//     retirerAffectation, historique des parties intangible) ;
 //   - R-CLB-5 : une affaire sans département reste affectable en
 //     simulation (portée NATIONALE) ; le blocage en actif arrivera
 //     avec la bascule de mode.
@@ -112,7 +115,12 @@ export async function affecterAffaire(formData: FormData): Promise<void> {
 }
 
 // R-CLB-4 : retrait d'une affectation, réversible tant qu'aucune
-// session n'a consommé l'affaire (aucune consommation à ce jour).
+// session n'a consommé l'affaire. Depuis C4, la création de session
+// copie chaque affaire PRÊTE affectée dans le catalogue de la
+// session : une affaire consommée ne se retire plus (l'historique
+// des parties est intangible, spec §5 — l'affectation, elle, peut
+// disparaître quand la session a copié depuis le stock, jamais
+// l'inverse).
 export async function retirerAffectation(formData: FormData): Promise<void> {
   await administrateur();
   const affectationId = String(formData.get("affectationId") ?? "");
@@ -123,6 +131,25 @@ export async function retirerAffectation(formData: FormData): Promise<void> {
     include: { club: true },
   });
   if (!affectation) return; // déjà retirée : retrait idempotent
+
+  // Garde de consommation (brique C4) : l'affaire a-t-elle été copiée
+  // dans le catalogue d'une session DE CE club ?
+  const sessions = await jeu.clubSession.findMany({
+    where: { clubId: affectation.clubId },
+    select: { id: true },
+  });
+  const consommee = await jeu.deal.findFirst({
+    where: {
+      readyDealId: affectation.affaireId,
+      sessionId: { in: sessions.map((s) => s.id) },
+    },
+    select: { id: true },
+  });
+  if (consommee) {
+    throw new Error(
+      "Affaire consommée par une session du club : le retrait est fermé (historique des parties intangible).",
+    );
+  }
 
   await jeu.clubAffaire.delete({ where: { id: affectationId } });
 
@@ -163,4 +190,230 @@ export async function modifierClub(formData: FormData): Promise<void> {
   revalidatePath("/clubs");
   revalidatePath(`/clubs/club/${clubId}`);
   if (codeDept.length > 0) revalidatePath(`/clubs/dept/${codeDept}`);
+}
+
+// Script d'événements d'une affaire du stock (eventScript Json) —
+// copie conforme de eventScriptItemSchema (lib/readyDeals.ts du
+// jeu) : les items non conformes sont ignorés au moment de la copie
+// (best-effort, au plus 5 événements par affaire), jamais révélés
+// avant leur mois d'ancrage (isRevealed reste false par défaut).
+const eventScriptItemSchema = z.object({
+  anchorMonth: z.coerce.number().int().min(0).max(360),
+  type: z.enum(["RETARD", "DEFAUT", "SINISTRE", "SUCCES", "SORTIE"]),
+  label: z.string().trim().min(3).max(200),
+  transformation: z.enum(["DELAY", "SUSPEND", "REDUCE", "INCREASE", "CLOSE"]),
+  transformationParam: z.coerce.number().int().min(0).max(120).nullable(),
+});
+
+// Brique C4 (spec v3.1 §5/§7 étape 6 — « branchement chantier 2 ») :
+// créer une session pour un club depuis le BO. Le catalogue est
+// PRÉ-REMPLI depuis les affaires affectées au club : chaque affaire
+// PRÊTE (statut READY + type, montant, durée et note /20 saisis
+// côté stock) est copiée dans la session — copie conforme de
+// simulateReadyDealAction du jeu, l'affectation n'est jamais
+// destructive (§5 : la session copie, le stock et l'affectation
+// restent). L'échéancier standard est recalculé par lib/engine
+// (copie conforme du module pur du jeu), le script d'événements
+// est recopié tel quel. La session naît avec ses 5 jalons T0-T4
+// (pattern seed du jeu : sans jalons, le FO la croirait terminée).
+// Le code d'invitation à 6 chiffres est affiché sur la fiche club ;
+// son envoi aux membres arrive avec la brique C10. §7-3 : un club
+// PROSPECT passe ANIME à sa première session.
+export async function creerSession(formData: FormData): Promise<void> {
+  await administrateur();
+  const clubId = String(formData.get("clubId") ?? "");
+  const nom = String(formData.get("nom") ?? "").trim();
+
+  if (nom.length < 3) {
+    throw new Error("Le nom de la session doit faire au moins 3 caractères.");
+  }
+
+  const jeu = prismaJeu();
+  const club = await jeu.club.findUnique({ where: { id: clubId } });
+  if (!club) throw new Error("Club introuvable.");
+  if (club.statut === "ARCHIVE") {
+    throw new Error("Club archivé : il ne reçoit plus de session.");
+  }
+
+  // Catalogue pré-rempli : affaires affectées au club dont la
+  // ReadyDeal est PRÊTE (même garde que « Simuler dans ce club »
+  // côté jeu — les affaires à compléter ne sont pas copiables).
+  const affectations = await jeu.clubAffaire.findMany({
+    where: { clubId, mode: "SIMULATION" },
+    include: { affaire: true },
+  });
+  const pretes = affectations
+    .map((x) => x.affaire)
+    .filter(
+      (a) =>
+        a.status === "READY" &&
+        a.productType !== null &&
+        a.targetAmountCents !== null &&
+        a.durationMonths !== null &&
+        a.credibilityNote !== null,
+    );
+  if (pretes.length === 0) {
+    throw new Error(
+      "Aucune affaire PRÊTE à copier : une session naît du catalogue des affaires affectées complètes (statut READY + type, montant, durée et note /20 saisis côté stock) — complétez ou affectez une affaire avant de créer la session.",
+    );
+  }
+
+  // Code d'invitation : 6 chiffres, unique entre toutes les sessions
+  // du jeu (le FO l'affiche aux joueurs, il doit être stable).
+  let invitationCode = "";
+  for (let essai = 0; essai < 20; essai++) {
+    const candidat = String(Math.floor(100000 + Math.random() * 900000));
+    const pris = await jeu.clubSession.findUnique({
+      where: { invitationCode: candidat },
+      select: { id: true },
+    });
+    if (!pris) {
+      invitationCode = candidat;
+      break;
+    }
+  }
+  if (invitationCode === "") {
+    throw new Error(
+      "Impossible de générer un code d'invitation unique : réessayez.",
+    );
+  }
+
+  const regionSession = regionDe(club.codeDept);
+
+  await jeu.$transaction(async (tx) => {
+    const nouvelle = await tx.clubSession.create({
+      data: {
+        name: nom,
+        invitationCode,
+        isOpen: true,
+        region: regionSession,
+        clubId,
+      },
+    });
+
+    // Jalons T0 à T4 (pattern seed du jeu) : la session neuve démarre
+    // à T0, le FO prend le premier jalon ouvert.
+    await tx.sessionStep.createMany({
+      data: [0, 1, 2, 3, 4].map((step) => ({
+        sessionId: nouvelle.id,
+        step,
+      })),
+    });
+
+    // Copie du catalogue (best-effort par affaire : un calibrage
+    // invalide est sauté, mais une session sans AUCUNE affaire
+    // copiable annule tout — la transaction rollback).
+    let copiees = 0;
+    for (const affaire of pretes) {
+      const {
+        productType,
+        targetAmountCents,
+        durationMonths,
+        credibilityNote,
+      } = affaire;
+      if (
+        productType === null ||
+        targetAmountCents === null ||
+        durationMonths === null ||
+        credibilityNote === null
+      ) {
+        continue; // re-garde inutile en pratique, mais type-safe
+      }
+
+      const schedule = buildStandardSchedule({
+        type: productType,
+        targetAmountCents,
+        expectedTriPercent: affaire.targetIrr ?? 0,
+        durationMonths,
+      });
+      if (schedule.length === 0) continue; // calibrage invalide : skip
+
+      // Profil de risque : A/B/C saisi côté stock, sinon B (même
+      // convention que le jeu).
+      const profil: "A" | "B" | "C" =
+        affaire.riskLevel === "A"
+          ? "A"
+          : affaire.riskLevel === "C"
+            ? "C"
+            : "B";
+
+      const deal = await tx.deal.create({
+        data: {
+          sessionId: nouvelle.id,
+          name: affaire.name,
+          beneficiary: affaire.beneficiary ?? "",
+          activityDescription: affaire.descriptionActivity ?? "",
+          assetDescription: affaire.descriptionEquipment ?? "",
+          type: productType,
+          isCoupDeCoeur: affaire.favourite,
+          credibilityNote,
+          riskProfile: profil,
+          targetAmountCents,
+          partPerSubscriberCents: standardPartCents(targetAmountCents),
+          expectedTriPercent: affaire.targetIrr ?? 0,
+          durationMonths,
+          appearAtStep: affaire.appearAtStep,
+          // Session neuve : jalon courant = T0 — l'affaire naît OPEN
+          // si elle apparaît dès T0, PROGRAMMED sinon (le FO la
+          // révélera au bon jalon).
+          status: affaire.appearAtStep <= 0 ? "OPEN" : "PROGRAMMED",
+          readyDealId: affaire.id,
+          region: affaire.region,
+        },
+      });
+
+      await tx.scheduleEntry.createMany({
+        data: schedule.map((e) => ({
+          dealId: deal.id,
+          monthIndex: e.monthIndex,
+          phase: e.phase,
+          label: e.label ?? null,
+          amountCents: e.amountCents,
+        })),
+      });
+
+      // Script d'événements : items invalides ignorés (best-effort),
+      // jamais révélés avant leur mois d'ancrage.
+      const scriptBrut = affaire.eventScript as unknown;
+      const items: unknown[] = Array.isArray(scriptBrut) ? scriptBrut : [];
+      const valides: z.infer<typeof eventScriptItemSchema>[] = [];
+      for (const item of items) {
+        const parse = eventScriptItemSchema.safeParse(item);
+        if (parse.success) valides.push(parse.data);
+      }
+      if (valides.length > 0) {
+        await tx.gameEvent.createMany({
+          data: valides.map((e) => ({
+            dealId: deal.id,
+            anchorMonth: e.anchorMonth,
+            type: e.type,
+            label: e.label,
+            transformation: e.transformation,
+            transformationParam: e.transformationParam,
+          })),
+        });
+      }
+
+      copiees++;
+    }
+
+    if (copiees === 0) {
+      throw new Error(
+        "Calibrage invalide : aucune affaire copiable (vérifiez montants et durées côté stock), la session n'a pas été créée.",
+      );
+    }
+
+    // §7-3 : le club passe ANIME à sa première session.
+    if (club.statut === "PROSPECT") {
+      await tx.club.update({
+        where: { id: clubId },
+        data: { statut: "ANIME" },
+      });
+    }
+  });
+
+  revalidatePath("/clubs");
+  revalidatePath(`/clubs/club/${clubId}`);
+  revalidatePath(`/clubs/dept/${club.codeDept}`);
+  revalidatePath("/clubs/console");
 }
