@@ -23,9 +23,11 @@ import {
 // clubs (R-CLB-6 à 8). Le tampon vit dans la base du jeu (C1) ; les
 // écritures passent par les actions serveur de ./actions.
 //
-// Une seule form englobe la table : chaque bouton de ligne porte son
-// formAction (HTML : seul le bouton cliqué envoie son name/value), la
-// sélection cochée alimente les deux actions groupées du bas.
+// Chaque ligne porte son propre form (champ caché cible + select du
+// club) : en React 19, un bouton formAction={fn} NE PEUT PAS porter
+// de name (React l'écrase pour encoder l'action). Les cases cochées
+// s'associent au form des actions groupées par l'attribut HTML
+// form="clb4-selection" (form propriétaire hors de la table).
 
 const STATUT_LABELS: Record<string, string> = {
   DISPONIBLE: "DISPONIBLE",
@@ -216,7 +218,7 @@ export default async function JoueursPage({
               </p>
             </div>
           ) : (
-            <form>
+            <div>
               <div className="card">
                 <table className="clb4-table">
                   <thead>
@@ -247,7 +249,12 @@ export default async function JoueursPage({
                         <tr key={j.id}>
                           <td>
                             {j.statut !== "ECARTE" && (
-                              <input type="checkbox" name="ids" value={j.id} />
+                              <input
+                                type="checkbox"
+                                name="ids"
+                                value={j.id}
+                                form="clb4-selection"
+                              />
                             )}
                           </td>
                           <td>
@@ -301,78 +308,78 @@ export default async function JoueursPage({
                             )}
                           </td>
                           <td className="clb4-acts">
-                            {j.statut === "ECARTE" ? (
-                              <button
-                                type="submit"
-                                name="cible"
-                                value={j.id}
-                                formAction={restaurerJoueur}
-                                className="clb-btn-min"
-                              >
-                                Restaurer
-                              </button>
-                            ) : (
-                              <>
-                                {clubsDept.length > 1 && (
-                                  <select
-                                    name={`club_${j.id}`}
-                                    defaultValue={clubDefaut?.id}
-                                    className="clb-field-mini"
-                                  >
-                                    {clubsDept.map((c) => (
-                                      <option key={c.id} value={c.id}>
-                                        {c.nom}
-                                      </option>
-                                    ))}
-                                  </select>
-                                )}
-                                {principal ? (
-                                  <button
-                                    type="submit"
-                                    name="membreId"
-                                    value={principal.id}
-                                    formAction={retirerRattachement}
-                                    className="clb-btn-min retirer"
-                                  >
-                                    Retirer
-                                  </button>
-                                ) : clubDefaut ? (
-                                  <button
-                                    type="submit"
-                                    name="cible"
-                                    value={j.id}
-                                    formAction={rattacherJoueur}
-                                    className="clb-btn-min"
-                                  >
-                                    Rattacher
-                                  </button>
-                                ) : (
-                                  <span className="clb4-na">
-                                    sans dept — compléter Zoho
-                                  </span>
-                                )}
-                                {clubsDept.length > 1 && (
-                                  <button
-                                    type="submit"
-                                    name="cible"
-                                    value={j.id}
-                                    formAction={inviterJoueur}
-                                    className="clb-btn-min"
-                                  >
-                                    Inviter
-                                  </button>
-                                )}
+                            <form>
+                              <input type="hidden" name="cible" value={j.id} />
+                              {j.statut === "ECARTE" ? (
                                 <button
                                   type="submit"
-                                  name="cible"
-                                  value={j.id}
-                                  formAction={ecarterJoueur}
-                                  className="clb-btn-min retirer"
+                                  formAction={restaurerJoueur}
+                                  className="clb-btn-min"
                                 >
-                                  Écarter
+                                  Restaurer
                                 </button>
-                              </>
-                            )}
+                              ) : (
+                                <>
+                                  {clubsDept.length > 1 && (
+                                    <select
+                                      name={`club_${j.id}`}
+                                      defaultValue={clubDefaut?.id}
+                                      className="clb-field-mini"
+                                    >
+                                      {clubsDept.map((c) => (
+                                        <option key={c.id} value={c.id}>
+                                          {c.nom}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  )}
+                                  {principal ? (
+                                    <>
+                                      <input
+                                        type="hidden"
+                                        name="membreId"
+                                        value={principal.id}
+                                      />
+                                      <button
+                                        type="submit"
+                                        formAction={retirerRattachement}
+                                        className="clb-btn-min retirer"
+                                      >
+                                        Retirer
+                                      </button>
+                                    </>
+                                  ) : clubDefaut ? (
+                                    <button
+                                      type="submit"
+                                      formAction={rattacherJoueur}
+                                      className="clb-btn-min"
+                                    >
+                                      Rattacher
+                                    </button>
+                                  ) : (
+                                    <span className="clb4-na">
+                                      sans dept — compléter Zoho
+                                    </span>
+                                  )}
+                                  {clubsDept.length > 1 && (
+                                    <button
+                                      type="submit"
+                                      formAction={inviterJoueur}
+                                      className="clb-btn-min"
+                                    >
+                                      Inviter
+                                    </button>
+                                  )}
+                                  <button
+                                    type="submit"
+                                    formAction={ecarterJoueur}
+                                    className="clb-btn-min retirer"
+                                  >
+                                    Écarter
+                                  </button>
+                                </>
+                              )}
+                            </form>
                           </td>
                         </tr>
                       );
@@ -386,19 +393,21 @@ export default async function JoueursPage({
                   </p>
                 )}
               </div>
-              <div className="clb4-bulk">
-                <button type="submit" formAction={rattacherSelection} className="btn">
-                  Rattacher la sélection (club de son département)
-                </button>
-                <button
-                  type="submit"
-                  formAction={ecarterSelection}
-                  className="clb-btn-min retirer"
-                >
-                  Écarter la sélection
-                </button>
-              </div>
-            </form>
+              <form id="clb4-selection" action={rattacherSelection}>
+                <div className="clb4-bulk">
+                  <button type="submit" className="btn">
+                    Rattacher la sélection (club de son département)
+                  </button>
+                  <button
+                    type="submit"
+                    formAction={ecarterSelection}
+                    className="clb-btn-min retirer"
+                  >
+                    Écarter la sélection
+                  </button>
+                </div>
+              </form>
+            </div>
           )}
 
           <p className="clb-note">
