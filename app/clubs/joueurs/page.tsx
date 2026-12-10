@@ -117,10 +117,25 @@ export default async function JoueursPage({
       return true;
     });
 
-    // Options des filtres, issues du tampon réellement présent.
-    const depts = [...new Set(joueurs.map((j) => j.codeDept).filter(Boolean))].sort();
-    const regions = [...new Set(depts.map((d) => regionDe(d)).filter(Boolean))].sort();
-    const sources = [...new Set(joueurs.map((j) => j.source).filter(Boolean))].sort();
+    // Options des filtres, issues du tampon réellement présent (les
+    // type guards retirent les null de codeDept / source, optionnels).
+    const depts = [
+      ...new Set(
+        joueurs
+          .map((j) => j.codeDept)
+          .filter((d): d is string => Boolean(d)),
+      ),
+    ].sort();
+    const regions = [
+      ...new Set(depts.map((d) => regionDe(d)).filter((r): r is string => Boolean(r))),
+    ].sort();
+    const sources = [
+      ...new Set(
+        joueurs
+          .map((j) => j.source)
+          .filter((src): src is string => Boolean(src)),
+      ),
+    ].sort();
 
     return (
       <>
