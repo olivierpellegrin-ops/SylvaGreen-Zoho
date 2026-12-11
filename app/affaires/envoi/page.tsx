@@ -23,7 +23,6 @@ export default async function EnvoiPage() {
 
   const lignes = await selectionPourEnvoi();
   const pretes = lignes.filter((l) => !l.envoyee);
-  const exemple = pretes[0] ?? lignes[0];
 
   // Journal du flux n°2 : dernier payload envoyé par contact (JoueurPushLog).
   const joueursPousses = await prisma.joueurPushLog.findMany({
@@ -85,21 +84,6 @@ export default async function EnvoiPage() {
               ))}
             </tbody>
           </table>
-          {exemple && (
-            <pre
-              style={{
-                background: "var(--slate)",
-                color: "#d1fae5",
-                borderRadius: 10,
-                padding: 14,
-                fontSize: 12,
-                overflow: "auto",
-                margin: "14px 0",
-              }}
-            >
-{JSON.stringify(exemple.payload, null, 2)}
-            </pre>
-          )}
           <div className="toolbar">
             {pretes.length > 0 ? (
               <form action={envoyerAuJeu}>
