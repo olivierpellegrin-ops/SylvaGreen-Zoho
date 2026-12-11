@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { prismaJeu } from "@/lib/dbJeu";
-import { lireTamponZoho, chercherCompte, lireInvestisseursBalises } from "@/lib/zoho";
+import { lireTamponZoho, chercherCompte, lireInvestisseursBalises, lireAnimateursBalises } from "@/lib/zoho";
 import { ficheDiligence } from "@/lib/pappers";
 import { noterDiligence, POIDS_DEFAUT } from "@/lib/diligence";
 import { payloadJeuDe } from "@/lib/jeu";
@@ -676,4 +676,108 @@ export async function envoyerJoueursAuJeu(): Promise<void> {
 
   revalidatePath("/affaires/envoi");
   revalidatePath("/clubs");
+}
+
+// Brique C9 (spec clubs v3.1 §4-ter) — flux n°3 « Animateurs » : les
+// contacts balisés « Animateur Club » du CRM alimentent le tampon
+// AnimateurPotentiel DE LA BASE DU JEU (D-CLB0b : écriture directe via le
+// second client Prisma prismaJeu, aucune sync, aucun HTTP). Idempotence
+// par zohoContactId : un contact re-poussé MET À JOUR sa fiche SANS
+// toucher au statut du tampon (DISPONIBLE/EN_POSTE/ÉCARTÉ), à la
+// disponibilité (saisie dans ADM-1) ni aux clubs animés (R-CLB-11 :
+// jamais supprimé). Un contact sans email est ignoré (login du futur BO
+// animateur) ; un contact sans dept part avec dept null (badge « à
+// compléter dans Zoho », affectation dept impossible). Chaque passage
+// est journalisé (AuditLog ENVOI_ANIMATEURS + AnimateurPushLog), succès
+// comme échec.
+
+export async function envoyerAnimateursAuJeu(): Promise<void> {
+  const session = await auth();
+  if (!session) throw new Error("Session expirée : reconnectez-vous.");
+  const actor = session.user?.name ?? "administrateur";
+
+  let meta: Record<string, unknown> = {};
+  let crees = 0;
+  let misAJour = 0;
+  let sansEmail = 0;
+  let sansDept = 0;
+  let conflits = 0;
+  let totaux = 0;
+  try {
+    const contacts = await lireAnimateursBalises();
+    totaux = contacts.length;
+    const jeu = prismaJeu();
+    for (const p of contacts) {
+      if (!p.email) {
+        sansEmail++;
+        continue;
+      }
+      if (!p.departement) sansDept++;
+      const existant = await jeu.animateurPotentiel.findUnique({
+        where: { zohoContactId: p.zohoContactId },
+      });
+      // Mise à jour de la fiche SANS toucher au statut ni à la
+      // disponibilité ni aux clubs animés (R-CLB-11).
+      const data = {
+        nom: p.nom,
+        email: p.email,
+        codeDept: p.departement,
+      };
+      try {
+        if (existant) {
+          await jeu.animateurPotentiel.update({
+            where: { zohoContactId: p.zohoContactId },
+            data,
+          });
+          misAJour++;
+        } else {
+          await jeu.animateurPotentiel.create({
+            data: { zohoContactId: p.zohoContactId, ...data },
+          });
+          crees++;
+        }
+      } catch {
+        // Email déjà porté par un autre contact (contrainte @unique) : le
+        // contact est écarté du flux, compté, le reste continue.
+        conflits++;
+        continue;
+      }
+      // Journal du contrat : la ligne suit le DERNIER payload envoyé.
+      await prisma.animateurPushLog.upsert({
+        where: { zohoContactId: p.zohoContactId },
+        create: { zohoContactId: p.zohoContactId, payload: JSON.parse(JSON.stringify(p)) },
+        update: { payload: JSON.parse(JSON.stringify(p)), pushedAt: new Date() },
+      });
+    }
+    meta = { totaux, crees, misAJour, sansEmail, sansDept, conflits };
+  } catch (e) {
+    meta = {
+      totaux,
+      crees,
+      misAJour,
+      sansEmail,
+      sansDept,
+      conflits,
+      erreur: e instanceof Error ? e.message : String(e),
+    };
+    await prisma.auditLog.create({
+      data: {
+        action: "ENVOI_ANIMATEURS",
+        actor,
+        meta: JSON.parse(JSON.stringify(meta)),
+      },
+    });
+    throw new Error(e instanceof Error ? e.message : String(e));
+  }
+
+  await prisma.auditLog.create({
+    data: {
+      action: "ENVOI_ANIMATEURS",
+      actor,
+      meta: JSON.parse(JSON.stringify(meta)),
+    },
+  });
+
+  revalidatePath("/affaires/envoi");
+  revalidatePath("/clubs/animateurs");
 }

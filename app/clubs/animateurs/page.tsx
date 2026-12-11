@@ -17,8 +17,8 @@ import { affecterAnimateur, creerAnimateur } from "@/app/clubs/animateurs/action
 // = login du futur BO animateur, territoire, nombre de clubs animés,
 // statut, disponibilité), l'alerte des clubs actifs SANS animateur,
 // l'affectation à un club et la saisie manuelle (§8bis). Le flux Zoho
-// n°3 (balise « Animateur SylvaGreen ») alimentera demain ce tampon
-// (idempotence zohoContactId, posée dès maintenant côté jeu). La fiche
+// n°3 (balise « Animateur Club », livré en C9) alimente ce tampon depuis
+// l'écran Envoi (idempotence zohoContactId). La fiche
 // détaillée ADM-2 est un détour depuis chaque ligne.
 
 function PillStatutAnimateur({ statut }: { statut: string }) {
@@ -241,8 +241,9 @@ export default async function AnimateursPage() {
             <p className="clb-note">
               L&apos;email est le login du futur BO animateur (brique C10) :
               unique dès la saisie. Le flux Zoho n°3 (balise « Animateur
-              SylvaGreen ») alimentera demain ce tampon, en idempotence sur
-              zohoContactId (la colonne est posée côté jeu dès maintenant).
+              Club ») alimente ce tampon depuis l&apos;onglet Envoi, en
+              idempotence sur zohoContactId ; la saisie manuelle reste
+              possible pour les candidats hors CRM.
             </p>
           </div>
         </div>

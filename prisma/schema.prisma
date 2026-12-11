@@ -25,6 +25,7 @@ enum AuditAction {
   ARCHIVAGE
   CRITERES
   ENVOI_JOUEURS
+  ENVOI_ANIMATEURS
 }
 
 model Affaire {
@@ -93,6 +94,19 @@ model JoueurPushLog {
   id            String   @id @default(cuid())
   zohoContactId String   @unique
   payload       Json // { zohoContactId, nom, prenom, email, departement, ville, region, source }
+  pushedAt      DateTime @default(now())
+}
+
+// Brique C9 (spec clubs v3.1 §4-ter) — journal du flux n°3 « Animateurs » :
+// un contact balisé « Animateur Club » poussé au jeu (tampon
+// AnimateurPotentiel de la base du jeu, écrit via prismaJeu, D-CLB0b).
+// Idempotence par zohoContactId : un contact re-poussé MET À JOUR la fiche
+// sans dupliquer ni casser l'affectation aux clubs (R-CLB-11) — la ligne
+// suit le dernier payload envoyé.
+model AnimateurPushLog {
+  id            String   @id @default(cuid())
+  zohoContactId String   @unique
+  payload       Json // { zohoContactId, nom, email, telephone, departement, ville, region }
   pushedAt      DateTime @default(now())
 }
 

@@ -422,14 +422,14 @@ model SessionStep {
 
 // Tampon des animateurs potentiels (§8bis, R-CLB-11, D-CLB3) : candidats
 // à l'animation d'un club, saisis à la main dans le BO Zoho (écran ADM-1)
-// et demain alimentés par le flux Zoho n°3 (balise « Animateur
-// SylvaGreen », idempotence zohoContactId — posée dès maintenant pour
-// n'avoir qu'une migration). L'email est le login du futur BO animateur
-// (brique C10). JAMAIS supprimé : un animateur qui se retire passe
-// ECARTE, sa fiche et l'historique des clubs animés restent.
+// et alimentés par le flux Zoho n°3 (balise « Animateur Club », livré en
+// C9 depuis l'écran Envoi — idempotence zohoContactId). L'email est le
+// login du futur BO animateur (brique C10). JAMAIS supprimé : un animateur
+// qui se retire passe ECARTE, sa fiche et l'historique des clubs animés
+// restent.
 model AnimateurPotentiel {
   id            String          @id @default(cuid())
-  zohoContactId String?         @unique // idempotence du flux n°3 (à venir)
+  zohoContactId String?         @unique // idempotence du flux n°3 (C9)
   nom           String
   email         String          @unique
   codeDept      String? // territoire principal (dept par défaut)
