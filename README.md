@@ -360,6 +360,19 @@ message « base du jeu non joignable », le reste du BO fonctionne.
   ClubsTabs réduit à Tampon joueurs · Animateurs · Console, liens « ← Carte des clubs »
   des fiches CLB-2/3 pointent l'accueil `/affaires`). Aucune migration : après `git pull`,
   `npm run dev` suffit.
+- **C9 PRÉPARATION DÉPLOIEMENT FAITE (11/12)** : guide de déploiement production
+  `docs/DEPLOIEMENT.md` (NOUVEAU) : base Neon DÉDIÉE (D5, région UE), import Vercel, tableau
+  complet des variables de production (`DATABASE_URL` dédiée, `GAME_DATABASE_URL` vers la
+  base Neon **du jeu** pour l'onglet Clubs D-CLB0b, trio Zoho scope
+  deals+accounts+contacts, Pappers, Mistral, login administrateur), `npm run db:push` sur
+  la base dédiée en partant VIERGE (le seed démo A7 est obsolète), garde « ne jamais
+  pousser prisma/jeu.prisma », premier essai (carte → synchro → diligence), domaine D4 à
+  terme. `docs/SECRETS.md` complété (MISTRAL_API_KEY/MISTRAL_MODEL + GAME_DATABASE_URL).
+  Hygiène CI : `npm install` → **`npm ci`** (le package-lock.json est committé depuis
+  `ea78cf3`), actions `checkout@v4`/`setup-node@v4` → **v5** et Node 20 → **24** (les v4
+  étaient marquées « Node.js 20 deprecated »). Aucune migration : après `git pull`,
+  `npm run dev` suffit. La suite de C9 (finitions de l'onglet Clubs selon la spec v3.1)
+  et le déploiement réel (comptes Vercel/Neon) se font avec la spec clubs en main.
 - **A6 FAITE** : critères modulables + durcissement — écran Critères & administration réel :
   formulaire des 8 poids (PoidsForm, composant client : total en DIRECT, bouton bloqué tant
   que le total ne fait pas 20, chaque poids entier 0..6), action serveur enregistrerPoids

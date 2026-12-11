@@ -11,6 +11,11 @@ d'environnement (local `.env` non committé, secrets Vercel en production).
 | `ADMIN_USER` / `ADMIN_PASSWORD` | Login unique « administrateur » | A0 |
 | `ZOHO_CLIENT_ID` / `ZOHO_CLIENT_SECRET` / `ZOHO_REFRESH_TOKEN` | OAuth Zoho CRM EU v8 (api-console.zoho.com, Self Client) | A3 |
 | `PAPPERS_API_KEY` | API Pappers (finances via /entreprise) | A4 |
+| `MISTRAL_API_KEY` / `MISTRAL_MODEL` | Agent-bénéficiaires (due diligence IA, mistral-large-latest par défaut) | A4 |
+| `GAME_DATABASE_URL` | Base Prisma DU JEU (onglet Clubs, D-CLB0b : lecture directe, aucune sync) | C2 |
+
+En production : variables Vercel, jamais dans le repo. Guide complet dans
+`docs/DEPLOIEMENT.md` (brique C9).
 
 Notes :
 - Le refresh token Zoho n'expire pas tant qu'il n'est pas révoqué ; ne le régénérer que pour un
