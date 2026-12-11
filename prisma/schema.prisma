@@ -26,6 +26,7 @@ enum AuditAction {
   CRITERES
   ENVOI_JOUEURS
   ENVOI_ANIMATEURS
+  RELANCE_ESPACE
 }
 
 model Affaire {
@@ -124,4 +125,17 @@ model AuditLog {
   at     DateTime    @default(now())
 
   @@index([action, at])
+}
+
+// Brique C10b (spec clubs v3.1 §12) — configuration générale du
+// pilotage, clé/valeur. Clé posée en C10 : "mode" = SIMULATION | ACTIF
+// (bascule minimale de l'écran Administrateur ; le mode actif réel —
+// souscriptions, prestataire de paiement — arrive avec la brique T).
+// La table vit côté BO : c'est l'administrateur qui décide du mode,
+// le jeu n'a pas encore à la lire.
+model GameConfig {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     String
+  updatedAt DateTime @updatedAt
 }

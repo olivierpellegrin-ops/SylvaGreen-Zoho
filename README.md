@@ -401,6 +401,28 @@ message « base du jeu non joignable », le reste du BO fonctionne.
   production ; dans `BoHeader`, le libellé de session ne s'affiche plus quand il
   vaut le fallback « Administrateur » (doublon avec l'onglet Administrateur,
   signalé par Olivier). Aucune migration, aucun geste : `git pull` + `npm run dev`.
+- **C10b ÉCRAN ADMINISTRATEUR RÉEL FAIT (11/12, v0.13.0)** : la page « à venir »
+  `app/administrateur` devient la console de pilotage du jeu (spec v3.1 §12) —
+  **génération/régénération des codes d'activation des clubs** (R-CLB-12 :
+  6 caractères sans ambigus, uniques, écrits dans `Club.activationCode` de la
+  base du jeu via prismaJeu ; le joueur les saisit sur sa vitrine, l'animateur
+  ne fait que les lire), **codes animateurs personnels**
+  (`AnimateurPotentiel.codeAnimateur`, le login « Mon club » du jeu livré en
+  C10a, à donner à la main avec l'email), **traçabilité des activations**
+  (`ClubActivationUsage`, 50 dernières : code, club, email, résultat
+  MEMBRE/INVITÉ/REFUSÉ, motif), **espaces joueurs** (rapprochement email
+  tampon ↔ comptes `User` du jeu : ESPACE CRÉÉ / ESPACE ATTENDU) avec bouton
+  « Consigner une relance » (JOURNAL uniquement dans `AuditLog
+  RELANCE_ESPACE` — l'envoi réel arrive avec la brique T1), **réactivation des
+  membres bloqués** (R-CLB-14 : SEUL l'administrateur réactive, le motif reste
+  tracé dans la ligne), **bascule minimale simulation/actif** (table `GameConfig`
+  clé « mode », déclarative — les mécanismes réels arrivent avec la brique T)
+  et comptage des comptes du jeu par rôle. `prisma/jeu.prisma` reçoit les
+  modèles C10a (règle : copie du schéma du jeu). ⚠ Après `git pull` :
+  `npm install` (double `prisma generate` — clients BO + jeu régénérés), puis
+  `npm run db:push` (base du BO uniquement : enum `AuditAction.RELANCE_ESPACE`
+  + table `GameConfig` ; les tables clubs vivent côté jeu, migrées par la
+  brique C10a du jeu), puis `npm run dev`.
 - **A6 FAITE** : critères modulables + durcissement — écran Critères & administration réel :
   formulaire des 8 poids (PoidsForm, composant client : total en DIRECT, bouton bloqué tant
   que le total ne fait pas 20, chaque poids entier 0..6), action serveur enregistrerPoids
