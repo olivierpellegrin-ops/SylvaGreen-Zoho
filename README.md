@@ -395,6 +395,12 @@ message « base du jeu non joignable », le reste du BO fonctionne.
   d'énum `AuditAction.ENVOI_ANIMATEURS` — base du BO uniquement, RIEN côté jeu),
   puis `npm run dev`. Reste de C9 : le déploiement réel Vercel + Neon dédiée AVEC
   Olivier (guide `docs/DEPLOIEMENT.md`).
+- **FINITIONS ENVOI + NAV FAITES (11/12, v0.12.1, retour d'Olivier)** : le cadre noir
+  de débogage (dump JSON du payload « exemple » sous le tableau du flux n°1) est
+  RETIRÉ de l'écran Envoi — un reste de mise au point qui n'avait pas sa place en
+  production ; dans `BoHeader`, le libellé de session ne s'affiche plus quand il
+  vaut le fallback « Administrateur » (doublon avec l'onglet Administrateur,
+  signalé par Olivier). Aucune migration, aucun geste : `git pull` + `npm run dev`.
 - **A6 FAITE** : critères modulables + durcissement — écran Critères & administration réel :
   formulaire des 8 poids (PoidsForm, composant client : total en DIRECT, bouton bloqué tant
   que le total ne fait pas 20, chaque poids entier 0..6), action serveur enregistrerPoids

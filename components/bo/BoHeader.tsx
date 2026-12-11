@@ -46,7 +46,10 @@ export default function BoHeader({ who }: { who: string }) {
           );
         })}
       </nav>
-      <span className="who">{who}</span>
+      {/* Finitions C9 : le libellé de session ne s'affiche que s'il
+          y a un nom réel — le fallback « Administrateur » doublonnait
+          l'onglet Administrateur juste à côté (retour d'Olivier). */}
+      {who && who !== "Administrateur" && <span className="who">{who}</span>}
       <button className="logout" onClick={() => signOut({ redirectTo: "/login" })}>
         Déconnexion
       </button>
