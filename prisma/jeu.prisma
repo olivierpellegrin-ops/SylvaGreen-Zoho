@@ -97,6 +97,12 @@ model Club {
   // détruit, la colonne change simplement de valeur). Null = club sans
   // animateur, en alerte sur l'écran ADM-1 du BO Zoho.
   animateurId  String?
+  // C10 (R-CLB-12) : code d'activation du club, 6 caractères
+  // alphanumériques majuscules, UNIQUE par club. Généré et régénéré
+  // par l'administrateur du BO Zoho (cet écran Administrateur) ;
+  // saisi par un joueur sur son espace vitrine pour rejoindre le
+  // club. Null = pas encore généré.
+  activationCode String? @unique
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
   sessions       ClubSession[]
@@ -167,6 +173,13 @@ model ClubMembre {
   statut      MembreStatut @default(ACTIF)
   rattachePar String
   rattacheAt  DateTime     @default(now())
+  // C10 (R-CLB-14) : blocage d'un membre par l'animateur — motivé,
+  // daté et signé DANS la ligne (traçabilité), jamais effacé. Le
+  // blocage ne retire PAS le membre (la ligne reste BLOQUE) et seul
+  // l'administrateur du BO Zoho peut réactiver ou retirer.
+  bloqueMotif String?
+  bloqueAt    DateTime?
+  bloquePar   String? // email de l'animateur ayant bloqué
   club        Club           @relation(fields: [clubId], references: [id])
   joueur      JoueurPotentiel @relation(fields: [joueurId], references: [id])
 
@@ -435,6 +448,11 @@ model AnimateurPotentiel {
   codeDept      String? // territoire principal (dept par défaut)
   disponibilite String? // texte libre : « soirées », « week-end »…
   statut        AnimateurStatut @default(DISPONIBLE)
+  // C10 : code animateur personnel (6 caractères alphanumériques
+  // majuscules), login du BO animateur « Mon club » avec l'email.
+  // Généré et régénéré par l'administrateur du BO Zoho ; null =
+  // l'animateur ne peut pas encore se connecter au jeu.
+  codeAnimateur String?         @unique
   createdAt     DateTime        @default(now())
   updatedAt     DateTime        @updatedAt
 }
@@ -462,4 +480,31 @@ model Souscription {
   updatedAt   DateTime @updatedAt
 
   @@unique([joueurId, affaireId])
+}
+
+// =====================================================================
+// C10 — Codes d'activation des clubs et entrée BO animateur (spec
+// clubs v3.1 §8-ter, §12). Gestion purement additive : nullable ou
+// tables nouvelles, aucune donnée existante n'est réécrite.
+// =====================================================================
+
+// R-CLB-12 : traçabilité de chaque utilisation d'un code d'activation,
+// réussie OU refusée — qui (email du compte connecté), quand, depuis
+// quel espace (club visé), avec quel résultat. Le joueurId n'est posé
+// que si le compte correspond à un joueur du tampon de prospection.
+enum ActivationResult {
+  MEMBRE
+  INVITE
+  REFUSE
+}
+
+model ClubActivationUsage {
+  id        String           @id @default(cuid())
+  clubId    String? // null = code inconnu
+  code      String
+  email     String
+  joueurId  String?
+  resultat  ActivationResult
+  motif     String?
+  createdAt DateTime         @default(now())
 }
