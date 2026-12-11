@@ -5,8 +5,8 @@ import AffairesTabs from "@/components/bo/AffairesTabs";
 import BoHeader from "@/components/bo/BoHeader";
 import { selectionPourEnvoi } from "@/lib/jeu";
 import { prisma } from "@/lib/db";
-import { BALISE_JOUEURS, type PayloadJoueur } from "@/lib/zoho";
-import { envoyerAuJeu, envoyerJoueursAuJeu } from "@/lib/actions";
+import { BALISE_JOUEURS, BALISE_ANIMATEURS, type PayloadJoueur, type PayloadAnimateur } from "@/lib/zoho";
+import { envoyerAuJeu, envoyerJoueursAuJeu, envoyerAnimateursAuJeu } from "@/lib/actions";
 
 // BOA-7 : « Envoyer au jeu » — contrat GamePushLog, idempotent par
 // zohoDealId (unicité affaireId). Le payload embarque financeur et region
@@ -14,6 +14,9 @@ import { envoyerAuJeu, envoyerJoueursAuJeu } from "@/lib/actions";
 // Brique C5 (spec clubs v3.1 §4) : le même écran porte le bouton « Envoyer
 // les investisseurs au jeu » — les contacts balisés « Club Investisseur »
 // alimentent le tampon JoueurPotentiel de la base du jeu (D-CLB0b).
+// Brique C9 (spec v3.1 §4-ter) : le triple envoi est COMPLET — le bouton
+// « Envoyer les animateurs au jeu » alimente le tampon AnimateurPotentiel
+// (balise « Animateur Club », même mécanique idempotente).
 export default async function EnvoiPage() {
   const session = await auth();
   if (!session) redirect("/login");
@@ -24,6 +27,12 @@ export default async function EnvoiPage() {
 
   // Journal du flux n°2 : dernier payload envoyé par contact (JoueurPushLog).
   const joueursPousses = await prisma.joueurPushLog.findMany({
+    orderBy: { pushedAt: "desc" },
+    take: 100,
+  });
+
+  // Journal du flux n°3 : dernier payload envoyé par contact (AnimateurPushLog).
+  const animateursPousses = await prisma.animateurPushLog.findMany({
     orderBy: { pushedAt: "desc" },
     take: 100,
   });
@@ -172,6 +181,74 @@ export default async function EnvoiPage() {
               Idempotent par zohoContactId · un contact re-poussé met à jour sa fiche
               sans casser le rattachement (R-CLB-7) · sans email = ignoré · sans dept =
               badge « à compléter dans Zoho ».
+            </span>
+          </div>
+        </div>
+
+        {/* ----- Brique C9 : flux n°3 « Animateurs » (spec clubs v3.1 §4-ter) ----- */}
+        <div className="card">
+          <h2>
+            Flux n°3 « Animateurs » — contacts balisés «&nbsp;{BALISE_ANIMATEURS}&nbsp;»
+            ({animateursPousses.length} déjà envoyés)
+          </h2>
+          <p className="pill">
+            La balise est posée à la main sur la fiche contact du candidat (liste
+            Contacts → balises) · champs lus : nom, email, téléphone, code postal
+            (dept), ville, région · l&apos;email est le login du futur BO animateur.
+          </p>
+          {animateursPousses.length > 0 ? (
+            <table>
+              <thead>
+                <tr>
+                  <th>Contact</th>
+                  <th>zohoContactId</th>
+                  <th>email</th>
+                  <th>téléphone</th>
+                  <th>dept</th>
+                  <th>ville</th>
+                  <th>région</th>
+                  <th>envoyé le</th>
+                </tr>
+              </thead>
+              <tbody>
+                {animateursPousses.map((l) => {
+                  const p = l.payload as unknown as PayloadAnimateur;
+                  return (
+                    <tr key={l.id}>
+                      <td>
+                        <b>{p.nom}</b>
+                      </td>
+                      <td>
+                        <code>{p.zohoContactId}</code>
+                      </td>
+                      <td>{p.email}</td>
+                      <td>{p.telephone ?? "—"}</td>
+                      <td>
+                        {p.departement ?? (
+                          <span className="badge b-mid">à compléter dans Zoho</span>
+                        )}
+                      </td>
+                      <td>{p.ville ?? "—"}</td>
+                      <td>{p.region ?? "—"}</td>
+                      <td>
+                        {new Date(l.pushedAt).toLocaleDateString("fr-FR")}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          ) : (
+            <p className="pill">Aucun animateur encore envoyé au jeu.</p>
+          )}
+          <div className="toolbar">
+            <form action={envoyerAnimateursAuJeu}>
+              <button className="btn gold">▶ Envoyer les animateurs au jeu</button>
+            </form>
+            <span className="pill">
+              Idempotent par zohoContactId · un contact re-poussé met à jour sa fiche
+              sans toucher au statut ni aux clubs animés (R-CLB-11) · sans email =
+              ignoré · sans dept = badge « à compléter dans Zoho ».
             </span>
           </div>
         </div>

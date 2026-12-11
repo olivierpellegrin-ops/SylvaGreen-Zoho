@@ -376,6 +376,8 @@ const CHAMPS_CONTACTS = [
   "Mailing_Zip",
   "Mailing_State",
   "Lead_Source",
+  "Phone",
+  "Mobile",
   "Tag",
 ].join(",");
 
@@ -405,6 +407,8 @@ interface ContactBrut {
   Mailing_Zip?: string | null;
   Mailing_State?: string | null;
   Lead_Source?: string | null;
+  Phone?: string | null;
+  Mobile?: string | null;
   Tag?: { name?: string | null }[] | null;
 }
 
@@ -461,6 +465,95 @@ export async function lireInvestisseursBalises(): Promise<PayloadJoueur[]> {
       );
       if (!balise) continue;
       lus.push(versPayloadJoueur(c));
+    }
+    if (!body.info?.more_records) break;
+    const pageToken = body.info.next_page_token;
+    if (pageToken) {
+      params = { fields: CHAMPS_CONTACTS, per_page: "200", page_token: pageToken };
+    } else if (params.page) {
+      params = {
+        fields: CHAMPS_CONTACTS,
+        per_page: "200",
+        page: String(Number(params.page) + 1),
+      };
+    } else {
+      break;
+    }
+  }
+  return lus;
+}
+
+// ---------------------------------------------------------------------------
+// Brique C9 (spec clubs v3.1 §4-ter) — flux n°3 « Animateurs » : même
+// mécanique que le flux n°2, avec la balise « Animateur Club » posée à la
+// main sur la fiche contact du candidat (demande explicite d'Olivier,
+// cf. README). L'email est le login du futur BO animateur (C10) ; le
+// téléphone et la géolocalisation (dept/région/ville) déterminent les
+// clubs auxquels il est affectable (dept par défaut, région au besoin).
+
+export const BALISE_ANIMATEURS = "Animateur Club";
+
+// Payload du contrat AnimateurPushLog (spec §4-ter) : zohoContactId =
+// clé d'idempotence, email = login du futur BO animateur (brique C10),
+// departement (2 premiers caractères du code postal, validé INSEE) =
+// territoire d'affectation par défaut. Un contact sans email est IGNORÉ
+// (aucune clé de login), sans dept part avec dept null (badge « à
+// compléter dans Zoho »).
+export interface PayloadAnimateur {
+  zohoContactId: string;
+  nom: string;
+  email: string;
+  telephone: string | null;
+  departement: string | null;
+  ville: string | null;
+  region: string | null;
+}
+
+function versPayloadAnimateur(c: ContactBrut): PayloadAnimateur {
+  const cp = String(c.Mailing_Zip ?? "").trim();
+  const deptBrut = cp.match(/^([0-9A-B]{2})/);
+  return {
+    zohoContactId: String(c.id),
+    nom: c.Last_Name?.trim() || "—",
+    email: String(c.Email ?? "").trim(),
+    telephone: c.Phone?.trim() || c.Mobile?.trim() || null,
+    departement: deptBrut && DEPT_INSEE.test(deptBrut[1]) ? deptBrut[1] : null,
+    ville: c.Mailing_City?.trim() || null,
+    region: c.Mailing_State?.trim() || null,
+  };
+}
+
+/**
+ * Lit les contacts balisés « Animateur Club » (flux n°3, tampon des
+ * animateurs potentiels). Retourne AUSSI les contacts sans email : c'est
+ * l'envoi (lib/actions.ts envoyerAnimateursAuJeu) qui les ignore et les
+ * compte — l'écran garde ainsi la visibilité sur l'ensemble balisé.
+ */
+export async function lireAnimateursBalises(): Promise<PayloadAnimateur[]> {
+  const token = await accessToken();
+  const lus: PayloadAnimateur[] = [];
+  let params: Record<string, string> = {
+    fields: CHAMPS_CONTACTS,
+    per_page: "200",
+    page: "1",
+  };
+  for (let garde = 0; garde < 25; garde++) {
+    const url = `${ZOHO_CRM}/Contacts?${new URLSearchParams(params).toString()}`;
+    const res = await fetch(url, {
+      headers: { Authorization: `Zoho-oauthtoken ${token}` },
+      cache: "no-store",
+    });
+    if (res.status === 204) break;
+    if (!res.ok) {
+      throw new Error(`Zoho : lecture des contacts refusée (HTTP ${res.status}).`);
+    }
+    const body = (await res.json()) as PageContacts;
+    for (const c of body.data ?? []) {
+      const balise = (c.Tag ?? []).some(
+        (t) => (t?.name ?? "").trim().toLowerCase() === BALISE_ANIMATEURS.toLowerCase()
+      );
+      if (!balise) continue;
+      lus.push(versPayloadAnimateur(c));
     }
     if (!body.info?.more_records) break;
     const pageToken = body.info.next_page_token;

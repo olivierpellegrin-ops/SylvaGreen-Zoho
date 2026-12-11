@@ -272,7 +272,7 @@ message « base du jeu non joignable », le reste du BO fonctionne.
   relation : le tampon vit sa vie sans jamais réécrire le club ; null = club sans
   animateur, en alerte sur ADM-1), `ClubAffaire.federee` (drapeau d'une NATIONALE
   confirmée), modèles `AnimateurPotentiel` (`zohoContactId` posé dès maintenant
-  pour le flux Zoho n°3 « Animateur SylvaGreen » à venir : idempotence en une
+  pour le flux Zoho n°3 « Animateur Club » livré en C9 : idempotence en une
   seule migration) et `Souscription` (base UNIQUE des souscriptions multi-clubs,
   une ligne par joueur × affaire, écrite par le jeu en mode actif et LUE ici).
   **Flag fédérée (R-CLB-9)** : `affecterAffaire` lit la case « fédérée » du pool
@@ -373,6 +373,28 @@ message « base du jeu non joignable », le reste du BO fonctionne.
   étaient marquées « Node.js 20 deprecated »). Aucune migration : après `git pull`,
   `npm run dev` suffit. La suite de C9 (finitions de l'onglet Clubs selon la spec v3.1)
   et le déploiement réel (comptes Vercel/Neon) se font avec la spec clubs en main.
+- **FLUX N°3 « ANIMATEURS » FAIT (11/12, v0.12.0, finition C9)** : le triple envoi de
+  la spec v3.1 §4-ter est complet — affaires / investisseurs balisés / animateurs
+  balisés. **Zoho** : `BALISE_ANIMATEURS = "Animateur Club"` (posée à la main sur la
+  fiche contact du candidat, demande explicite d'Olivier), `PayloadAnimateur`
+  { zohoContactId, nom, email, telephone (Phone fallback Mobile), departement, ville,
+  region }, `lireAnimateursBalises()` (même pagination que le flux n°2, aucun scope
+  supplémentaire : le token couvre déjà contacts.ALL). **Envoi**
+  (`lib/actions.ts` `envoyerAnimateursAuJeu`) : écriture DIRECTE du tampon
+  `AnimateurPotentiel` de la base du jeu via prismaJeu (D-CLB0b), idempotence par
+  zohoContactId — la fiche est mise à jour SANS toucher au statut
+  (DISPONIBLE/EN_POSTE/ÉCARTÉ), à la disponibilité ni aux clubs animés (R-CLB-11 :
+  jamais supprimé) ; sans email = ignoré (login du futur BO animateur) ; sans dept =
+  null + badge « à compléter dans Zoho » ; conflit email = écarté/compté sans arrêter
+  l'envoi ; journal `AnimateurPushLog` (DERNIER payload par contact) + `AuditLog
+  ENVOI_ANIMATEURS` succès comme échec. **Écrans** : Envoi (BOA-7) gagne la carte
+  « Flux n°3 Animateurs » (tableau des poussés + bouton « ▶ Envoyer les animateurs au
+  jeu »), ADM-1/ADM-2 notent le flux livré (balise corrigée « Animateur Club », la
+  spec v3.1 prime sur l'anticipation C7 « Animateur SylvaGreen »).
+  ⚠ Après `git pull` : `npm run db:push` requis (table `AnimateurPushLog` + valeur
+  d'énum `AuditAction.ENVOI_ANIMATEURS` — base du BO uniquement, RIEN côté jeu),
+  puis `npm run dev`. Reste de C9 : le déploiement réel Vercel + Neon dédiée AVEC
+  Olivier (guide `docs/DEPLOIEMENT.md`).
 - **A6 FAITE** : critères modulables + durcissement — écran Critères & administration réel :
   formulaire des 8 poids (PoidsForm, composant client : total en DIRECT, bouton bloqué tant
   que le total ne fait pas 20, chaque poids entier 0..6), action serveur enregistrerPoids

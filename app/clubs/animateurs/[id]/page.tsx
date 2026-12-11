@@ -147,8 +147,8 @@ export default async function FicheAnimateurPage({
               </div>
               <p className="clb-note">
                 L&apos;email est le login du futur BO animateur (brique C10) ;
-                le flux Zoho n°3 (balise « Animateur SylvaGreen ») alimentera
-                demain ce tampon. R-CLB-11 : la fiche est JAMAIS supprimée —
+                le flux Zoho n°3 (balise « Animateur Club ») alimente ce
+                tampon depuis l&apos;onglet Envoi. R-CLB-11 : la fiche est JAMAIS supprimée —
                 écarter pose ECARTE sans toucher aux clubs animés
                 (l&apos;administrateur les remplace explicitement).
               </p>
