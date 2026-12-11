@@ -364,7 +364,7 @@ export default async function AdministrateurPage() {
                 <div className="clb-frow-main">
                   <b>{r.role}</b>
                   <span className="clb-frow-sub">
-                    {r._count.role} compte{_count.role > 1 ? "s" : ""}
+                    {r._count.role} compte{r._count.role > 1 ? "s" : ""}
                   </span>
                 </div>
               </div>
