@@ -401,6 +401,22 @@ message « base du jeu non joignable », le reste du BO fonctionne.
   production ; dans `BoHeader`, le libellé de session ne s'affiche plus quand il
   vaut le fallback « Administrateur » (doublon avec l'onglet Administrateur,
   signalé par Olivier). Aucune migration, aucun geste : `git pull` + `npm run dev`.
+- **C10 FINITIONS ADMINISTRATEUR FAITES (12/12, v0.13.1, retour d'Olivier)** : l'écran
+  Administrateur passe en **ONGLETS** pour tenir le régime nominal (20 clubs, 30
+  animateurs, 150 joueurs) — Clubs (codes d'activation + traçabilité), Animateurs,
+  Joueurs, Membres bloqués, Compte jeu — chaque onglet est un lien GET `?tab=` qui ne
+  charge QUE ses listes (une fonction async par onglet, types inférés). Lignes en
+  **GRILLE nom · info élargie · état · action** : le nom de famille d'abord (base du
+  tri, prénom juste après), l'info secondaire agrandie dans sa colonne, l'état
+  (ESPACE CRÉÉ/ATTENDU, code, statut) AVANT le bouton. Le bouton de relance devient
+  un composant client à états (`RelanceForm`, useActionState) : **VERT au repos →
+  ORANGE pendant la relance → VERT consignée**, message à droite du bouton ;
+  l'action `consignerRelance` vérifie chaque étape et remonte l'erreur adéquate :
+  session expirée, email invalide, joueur absent du tampon (resynchroniser le flux
+  n°2), espace déjà créé (relance inutile), contenu d'email mal généré, échec
+  d'écriture au journal — le contenu (objet + corps) est généré et JOURNALISÉ dans
+  l'AuditLog, la brique T1 branchera l'envoi réel dessus. Aucune migration :
+  `git pull` + `npm run dev`.
 - **C10b ÉCRAN ADMINISTRATEUR RÉEL FAIT (11/12, v0.13.0)** : la page « à venir »
   `app/administrateur` devient la console de pilotage du jeu (spec v3.1 §12) —
   **génération/régénération des codes d'activation des clubs** (R-CLB-12 :

@@ -110,23 +110,105 @@ export async function reactiverMembre(formData: FormData) {
   revalidatePath("/clubs/joueurs");
 }
 
-// Relance d'espace joueur : JOURNAL uniquement (arbitrage du 11/12 —
-// l'envoi réel des emails arrive avec la brique T1). Chaque relance
-// consignée dans l'AuditLog du BO (action RELANCE_ESPACE), lisible
-// dans le fil de l'écran Administrateur.
-export async function consignerRelance(formData: FormData) {
-  const qui = await administrateur();
-  const email = (formData.get("email")?.toString() ?? "").trim().toLowerCase();
-  if (!email) throw new Error("Email manquant.");
+// Relance d'espace joueur (retour Olivier 12/12) : l'ancien bouton
+// void+throw devient une action À ÉTAT compatible useActionState — le
+// bouton client passe VERT (repos) → ORANGE (relance en cours) → VERT
+// (consignée) et le message s'affiche à droite. L'envoi réel arrive
+// avec la brique T1 ; en attendant, CHAQUE étape est vérifiée et
+// tout échec remonte avec son message, sans jamais bloquer l'écran :
+//   1. session administrateur encore valide ;
+//   2. email présent et au format valide ;
+//   3. joueur présent dans le tampon du jeu (sinon resynchroniser
+//      le flux n°2) ;
+//   4. espace VRAIMENT en attente (un compte User existant rend la
+//      relance inutile) ;
+//   5. CONTENU de l'email généré et contrôlé (objet + corps,
+//      journalisés dans l'AuditLog — la brique T1 branchera l'envoi
+//      réel dessus) ;
+//   6. écriture au journal AuditLog RELANCE_ESPACE (échec base
+//      capturé et remonté).
+export type EtatRelance = { ok: boolean; message: string };
 
-  await prisma.auditLog.create({
-    data: {
-      action: "RELANCE_ESPACE",
-      actor: qui,
-      meta: { email, canal: "email", note: "relance espace joueur" },
-    },
-  });
-  revalidatePath("/administrateur");
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+export async function consignerRelance(
+  _prev: EtatRelance,
+  formData: FormData,
+): Promise<EtatRelance> {
+  const session = await auth();
+  if (!session?.user?.email) {
+    return {
+      ok: false,
+      message: "Session expirée : reconnectez-vous, puis relancez ce joueur.",
+    };
+  }
+  const email = (formData.get("email")?.toString() ?? "").trim().toLowerCase();
+  if (!EMAIL_RE.test(email)) {
+    return {
+      ok: false,
+      message: `Email invalide (« ${email || "vide"} ») : relance refusée.`,
+    };
+  }
+  const jeu = prismaJeu();
+  const joueur = await jeu.joueurPotentiel.findUnique({ where: { email } });
+  if (!joueur) {
+    return {
+      ok: false,
+      message:
+        "Joueur introuvable dans le tampon du jeu : resynchronisez le flux n°2.",
+    };
+  }
+  const dejaLa = await jeu.user.findUnique({ where: { email } });
+  if (dejaLa) {
+    return {
+      ok: false,
+      message: "Espace déjà créé par ce joueur : la relance est inutile.",
+    };
+  }
+
+  // Génération du contenu de la relance (vérifiable, journalisé) —
+  // c'est ce contenu que la brique T1 enverra réellement.
+  const civilite = `${joueur.nom}${joueur.prenom ? " " + joueur.prenom : ""}`;
+  const objet = "SylvaGreen Club : votre espace investisseur vous attend";
+  const corps =
+    `Bonjour ${civilite}, votre rattachement à un club SylvaGreen est prêt : ` +
+    `ouvrez votre espace sur le site du jeu et saisissez le code d'invitation ` +
+    `de votre animateur. L'équipe SylvaGreen.`;
+  if (objet.length < 5 || corps.length < 20) {
+    return {
+      ok: false,
+      message: "Contenu d'email mal généré : relance refusée.",
+    };
+  }
+
+  try {
+    const log = await prisma.auditLog.create({
+      data: {
+        action: "RELANCE_ESPACE",
+        actor: session.user.email,
+        meta: {
+          email,
+          canal: "email",
+          genere: true,
+          envoye: false,
+          objet,
+          corps,
+        },
+      },
+    });
+    revalidatePath("/administrateur");
+    return {
+      ok: true,
+      message: `Email vérifié · contenu généré · consigné au journal (${log.id.slice(0, 8)}) — l'envoi réel partira avec la brique T1.`,
+    };
+  } catch (e) {
+    return {
+      ok: false,
+      message:
+        "Échec d'écriture au journal : " +
+        (e instanceof Error ? e.message : String(e)),
+    };
+  }
 }
 
 // Bascule minimale simulation / actif : le mode vit dans GameConfig

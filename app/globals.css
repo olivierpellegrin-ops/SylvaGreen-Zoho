@@ -1462,3 +1462,70 @@ dialog::backdrop {
   border-radius: 0 8px 8px 0;
   font-size: 13px;
 }
+
+/* C10 finitions (12/12, retour Olivier) : écran Administrateur en
+   onglets et lignes en GRILLE — nom · info élargie · état · action —
+   pour rester lisible en régime nominal (20 clubs, 30 animateurs,
+   150 joueurs). Le bouton de relance passe VERT (repos) → ORANGE
+   (relance en cours) → VERT (consignée), le message de retour
+   s'affiche à droite du bouton. */
+.adm-row {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) minmax(240px, 2fr) auto auto;
+  gap: 14px;
+  align-items: center;
+  padding: 9px 0;
+  border-bottom: 1px solid #eceae6;
+}
+
+.adm-row:last-child {
+  border-bottom: none;
+}
+
+.adm-nom {
+  font-size: 14.5px;
+  line-height: 1.35;
+}
+
+.adm-nom b {
+  font-size: 15px;
+}
+
+.adm-info {
+  font-size: 13.5px;
+  color: #4d4a45;
+  line-height: 1.45;
+}
+
+.adm-info b {
+  font-size: 14.5px;
+  color: #26231f;
+}
+
+.adm-relance {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.adm-msg {
+  font-size: 12.5px;
+  font-weight: 600;
+  max-width: 340px;
+}
+
+.adm-msg.ok {
+  color: var(--sg-dark);
+}
+
+.adm-msg.ko {
+  color: #c0392b;
+}
+
+@media (max-width: 900px) {
+  .adm-row {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+}
