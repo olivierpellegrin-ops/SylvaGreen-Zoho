@@ -39,7 +39,7 @@ export default async function AnimateursPage() {
   try {
     const jeu = prismaJeu();
     const [animateurs, clubs] = await Promise.all([
-      jeu.animateurPotentiel.findMany({ orderBy: { nom: "asc" } }),
+      jeu.animateurPotentiel.findMany({ orderBy: [{ nom: "asc" }, { prenom: "asc" }] }),
       jeu.club.findMany({
         orderBy: [{ codeDept: "asc" }, { nom: "asc" }],
         select: {
@@ -136,7 +136,10 @@ export default async function AnimateursPage() {
                 return (
                   <div key={a.id} className="clb-frow">
                     <div className="clb-frow-main">
-                      <Link href={`/clubs/animateurs/${a.id}`}>{a.nom}</Link>
+                      <Link href={`/clubs/animateurs/${a.id}`}>
+                        {a.nom}
+                        {a.prenom ? ` ${a.prenom}` : ""}
+                      </Link>
                       <span className="clb-frow-sub">
                         {a.email}
                         {dept
@@ -170,7 +173,7 @@ export default async function AnimateursPage() {
                   <select id="anim-affect" name="animateurId" required>
                     {affectables.map((a) => (
                       <option key={a.id} value={a.id}>
-                        {`${a.nom} · ${a.statut}${a.codeDept ? ` (${a.codeDept})` : ""}`}
+                        {`${a.nom}${a.prenom ? ` ${a.prenom}` : ""} · ${a.statut}${a.codeDept ? ` (${a.codeDept})` : ""}`}
                       </option>
                     ))}
                   </select>
