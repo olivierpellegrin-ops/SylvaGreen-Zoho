@@ -9,13 +9,14 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
-          node-version: 20
-      # npm install (et non npm ci) tant que le package-lock.json n'est pas
-      # committé localement par l'utilisateur (règle chantier, repo frais).
-      - run: npm install
+          node-version: 24
+      # package-lock.json committé (ea78cf3) : installation
+      # reproductible. Bump v4 → v5 des actions (passe hygiène C9,
+      # les v4 étaient marquées « Node.js 20 deprecated »).
+      - run: npm ci
       - run: npx prisma generate
       - run: npx prisma generate --schema prisma/jeu.prisma
       - run: npm run typecheck
