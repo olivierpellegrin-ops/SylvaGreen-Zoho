@@ -76,7 +76,8 @@ export default async function FicheAnimateurPage({
             ← Tampon des animateurs
           </Link>
           <h1>
-            {animateur.nom}{" "}
+            {animateur.nom}
+            {animateur.prenom ? ` ${animateur.prenom}` : ""}{" "}
             <small>fiche animateur ADM-2 · pilotage administrateur</small>
           </h1>
 
@@ -111,7 +112,10 @@ export default async function FicheAnimateurPage({
               <h2>Identité du candidat</h2>
               <div className="clb-frow">
                 <div className="clb-frow-main">
-                  <strong>{animateur.nom}</strong>
+                  <strong>
+                    {animateur.nom}
+                    {animateur.prenom ? ` ${animateur.prenom}` : ""}
+                  </strong>
                   <span className="clb-frow-sub">
                     {animateur.email}
                     {dept

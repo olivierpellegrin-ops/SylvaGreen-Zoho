@@ -720,6 +720,7 @@ export async function envoyerAnimateursAuJeu(): Promise<void> {
       // disponibilité ni aux clubs animés (R-CLB-11).
       const data = {
         nom: p.nom,
+        prenom: p.prenom,
         email: p.email,
         codeDept: p.departement,
       };

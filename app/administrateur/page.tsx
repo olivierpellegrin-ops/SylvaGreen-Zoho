@@ -165,7 +165,7 @@ export default async function AdministrateurPage({
   async function OngletAnimateurs() {
     const jeu = prismaJeu();
     const animateurs = await jeu.animateurPotentiel.findMany({
-      orderBy: [{ nom: "asc" }],
+      orderBy: [{ nom: "asc" }, { prenom: "asc" }],
     });
     return (
       <section className="clb-sect">
@@ -181,6 +181,7 @@ export default async function AdministrateurPage({
             <div className="adm-row" key={a.id}>
               <div className="adm-nom">
                 <b>{a.nom}</b>
+                {a.prenom ? ` ${a.prenom}` : ""}
               </div>
               <div className="adm-info">
                 {a.email}

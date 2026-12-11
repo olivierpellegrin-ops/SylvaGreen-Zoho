@@ -502,6 +502,7 @@ export const BALISE_ANIMATEURS = "Animateur Club";
 export interface PayloadAnimateur {
   zohoContactId: string;
   nom: string;
+  prenom: string | null;
   email: string;
   telephone: string | null;
   departement: string | null;
@@ -515,6 +516,7 @@ function versPayloadAnimateur(c: ContactBrut): PayloadAnimateur {
   return {
     zohoContactId: String(c.id),
     nom: c.Last_Name?.trim() || "—",
+    prenom: c.First_Name?.trim() || null,
     email: String(c.Email ?? "").trim(),
     telephone: c.Phone?.trim() || c.Mobile?.trim() || null,
     departement: deptBrut && DEPT_INSEE.test(deptBrut[1]) ? deptBrut[1] : null,

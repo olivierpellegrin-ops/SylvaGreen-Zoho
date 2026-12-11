@@ -401,6 +401,7 @@ message « base du jeu non joignable », le reste du BO fonctionne.
   production ; dans `BoHeader`, le libellé de session ne s'affiche plus quand il
   vaut le fallback « Administrateur » (doublon avec l'onglet Administrateur,
   signalé par Olivier). Aucune migration, aucun geste : `git pull` + `npm run dev`.
+- **C10.1 PRÉNOM DES ANIMATEURS FAIT (12/12, v0.14.0, retour d'Olivier « si tu mets le prénom pour les joueurs, il faut le mettre pour les animateurs »)** : `AnimateurPotentiel.prenom` (nullable, même discipline que `JoueurPotentiel` — deux animateurs peuvent porter le même nom de famille). **Flux n°3** : `PayloadAnimateur` gagne `prenom` (Zoho `First_Name`, déjà lu par `CHAMPS_CONTACTS`), l'écriture idempotente `envoyerAnimateursAuJeu` l'emporte à la création COMME à la mise à jour (relancer l'envoi aligne les fiches existantes). **Écrans** : Administrateur onglet Animateurs et ADM-1 (liste + select d'affectation + fiche ADM-2) trient par nom puis prénom et affichent « NOM Prénom ». `prisma/jeu.prisma` suit le schéma du jeu (v3.10.1). ⚠ Après `git pull` : `npm install` (double `prisma generate` — le champ prenom du client jeu), PAS de `db:push` BO (la table vit côté jeu : côté JEU `git pull` + `npm run db:push` D'ABORD, puis relancer l'envoi du flux n°3 pour remplir les prénoms).
 - **C10 FINITIONS ADMINISTRATEUR FAITES (12/12, v0.13.1, retour d'Olivier)** : l'écran
   Administrateur passe en **ONGLETS** pour tenir le régime nominal (20 clubs, 30
   animateurs, 150 joueurs) — Clubs (codes d'activation + traçabilité), Animateurs,
