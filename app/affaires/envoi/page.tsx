@@ -85,9 +85,13 @@ export default async function EnvoiPage() {
             </tbody>
           </table>
           <div className="toolbar">
-            {pretes.length > 0 ? (
+            {lignes.length > 0 ? (
               <form action={envoyerAuJeu}>
-                <button className="btn gold">▶ Envoyer {pretes.length} affaire(s) au jeu</button>
+                <button className="btn gold">
+                  {pretes.length > 0
+                    ? `▶ Envoyer ${pretes.length} affaire(s) au jeu`
+                    : `▶ Rattraper ${lignes.length} envoi(s) vers le jeu`}
+                </button>
               </form>
             ) : (
               <button className="btn gold" disabled>
