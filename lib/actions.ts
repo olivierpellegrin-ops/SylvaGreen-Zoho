@@ -539,10 +539,10 @@ export async function envoyerAuJeu(): Promise<void> {
   });
 
   if (erreurs.length > 0) {
+    const reussies = totales - erreurs.length;
     throw new Error(
       "Envoi partiel : " +
-      totales -
-        erreurs.length +
+      reussies +
       "/" +
       totales +
       " affaires poussées au jeu. Échecs : " +
