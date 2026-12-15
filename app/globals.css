@@ -1529,3 +1529,14 @@ dialog::backdrop {
     gap: 6px;
   }
 }
+
+/* Fix 15/12 : bandeau d'erreur de création de session (fiche club),
+   mêmes codes couleur que .login-error. */
+.clb-erreur {
+  background: #fde5e5;
+  color: #a32222;
+  border-radius: 9px;
+  padding: 10px 12px;
+  font-size: 13px;
+  margin-bottom: 14px;
+}

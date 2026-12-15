@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { auth } from "@/lib/auth";
@@ -245,16 +246,23 @@ export async function creerSession(formData: FormData): Promise<void> {
   await administrateur();
   const clubId = String(formData.get("clubId") ?? "");
   const nom = String(formData.get("nom") ?? "").trim();
-
+  // Fix 15/12 (retour Olivier, crash « Aucune affaire PRÊTE » sur le
+  // Club Corrèze) : une action serveur appelée depuis un <form> ne
+  // doit JAMAIS throw pour une erreur utilisateur — en dev ça fait
+  // l'overlay Runtime Error. Redirection avec ?erreur=<code>, la
+  // fiche club affiche le bandeau correspondant
+  // (ERREURS_SESSION_BO) avec la marche à suivre.
   if (nom.length < 3) {
-    throw new Error("Le nom de la session doit faire au moins 3 caractères.");
+    redirect(`/clubs/club/${clubId}?erreur=nom-court`);
   }
 
   const jeu = prismaJeu();
   const club = await jeu.club.findUnique({ where: { id: clubId } });
-  if (!club) throw new Error("Club introuvable.");
+  if (!club) {
+    redirect(`/clubs/club/${clubId}?erreur=club-introuvable`);
+  }
   if (club.statut === "ARCHIVE") {
-    throw new Error("Club archivé : il ne reçoit plus de session.");
+    redirect(`/clubs/club/${clubId}?erreur=club-archive`);
   }
 
   // Catalogue pré-rempli : affaires affectées au club dont la
@@ -275,9 +283,11 @@ export async function creerSession(formData: FormData): Promise<void> {
         a.credibilityNote !== null,
     );
   if (pretes.length === 0) {
-    throw new Error(
-      "Aucune affaire PRÊTE à copier : une session naît du catalogue des affaires affectées complètes (statut READY + type, montant, durée et note /20 saisis côté stock) — complétez ou affectez une affaire avant de créer la session.",
-    );
+    // Fix 15/12 : plus de crash — le bandeau de la fiche explique
+    // qu'il faut d'abord calibrer les affaires affectées (type,
+    // montant, durée, note /20) côté stock du jeu, puis les voir
+    // passer au statut PRÊTE avant de créer la session.
+    redirect(`/clubs/club/${clubId}?erreur=aucune-affaire-prete`);
   }
 
   // Code d'invitation : 6 chiffres, unique entre toutes les sessions
@@ -295,9 +305,7 @@ export async function creerSession(formData: FormData): Promise<void> {
     }
   }
   if (invitationCode === "") {
-    throw new Error(
-      "Impossible de générer un code d'invitation unique : réessayez.",
-    );
+    redirect(`/clubs/club/${clubId}?erreur=code-invitation`);
   }
 
   const regionSession = regionDe(club.codeDept);
@@ -420,9 +428,9 @@ export async function creerSession(formData: FormData): Promise<void> {
     }
 
     if (copiees === 0) {
-      throw new Error(
-        "Calibrage invalide : aucune affaire copiable (vérifiez montants et durées côté stock), la session n'a pas été créée.",
-      );
+      // redirect() lève NEXT_REDIRECT : la transaction Prisma est
+      // annulée (rollback), aucune session partielle ne reste.
+      redirect(`/clubs/club/${clubId}?erreur=calibrage-invalide`);
     }
 
     // §7-3 : le club passe ANIME à sa première session.

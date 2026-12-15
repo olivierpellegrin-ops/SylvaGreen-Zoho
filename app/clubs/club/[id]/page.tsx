@@ -30,6 +30,25 @@ const TYPE_LABELS: Record<string, string> = {
   PRET_PARTICIPATIF: "Participatif",
 };
 
+// Fix 15/12 (retour Olivier, crash « Aucune affaire PRÊTE » sur le
+// Club Corrèze) : creerSession ne throw plus pour une erreur
+// utilisateur (overlay Runtime Error en dev) — elle redirige avec
+// ?erreur=<code> et ce bandeau affiche le message et la marche à
+// suivre. Le code d'invitation à 6 chiffres de la session
+// s'affichera dans la liste « Sessions » dès la création réussie.
+const ERREURS_SESSION_BO: Record<string, string> = {
+  "nom-court": "Le nom de la session doit faire au moins 3 caractères.",
+  "club-introuvable":
+    "Club introuvable dans la base du jeu — rechargez la fiche.",
+  "club-archive": "Club archivé : il ne reçoit plus de session.",
+  "aucune-affaire-prete":
+    "Aucune affaire PRÊTE à copier : une session naît du catalogue des affaires affectées complètes. Les affaires « à compléter » listées plus haut doivent d'abord être calibrées dans le stock du jeu (back-office du jeu, onglet Animation → Affaires : type, montant, durée et note /20, puis statut PRÊT) ; revenez ensuite créer la session ici — son code d'invitation à 6 chiffres s'affichera dans la liste « Sessions ».",
+  "code-invitation":
+    "Impossible de générer un code d'invitation unique : réessayez.",
+  "calibrage-invalide":
+    "Calibrage invalide : aucune affaire copiable (vérifiez montants et durées côté stock), la session n'a pas été créée.",
+};
+
 // Tri des affaires affectées : portée (LOCALE < VOISINAGE <
 // NATIONALE) puis note /20 décroissante (spec CLB-3).
 const PORTEE_ORDRE: Record<string, number> = {
@@ -77,14 +96,21 @@ function affairePrete(a: {
 
 export default async function FicheClubPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ erreur?: string }>;
 }) {
   const session = await auth();
   if (!session) redirect("/login");
   const who = session.user?.name ?? "Administrateur";
 
   const { id } = await params;
+  const sp = await searchParams;
+  const erreurSession =
+    typeof sp.erreur === "string"
+      ? (ERREURS_SESSION_BO[sp.erreur] ?? null)
+      : null;
 
   try {
     const jeu = prismaJeu();
@@ -182,6 +208,9 @@ export default async function FicheClubPage({
           <h1>
             {club.nom} <small>fiche club CLB-3 · pilotage administrateur</small>
           </h1>
+          {erreurSession ? (
+            <div className="clb-erreur">{erreurSession}</div>
+          ) : null}
 
           <div className="clb3-kpis">
             <div className="kpi">
