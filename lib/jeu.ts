@@ -68,6 +68,54 @@ export function payloadJeuDe(a: {
   };
 }
 
+// Adaptation du payload historique vers le CONTRAT d'entrée du jeu
+// (gamePushSchema, brique G1 du chantier 2) : le jeu IGNORE les clés
+// inconnues, on traduit donc les champs utiles - produit en productType,
+// montantEuros en targetAmountCents, dureeMois en durationMonths,
+// triPct en targetIrr, description en descriptionEquipment, synthese en
+// descriptionActivity. Les valeurs hors bornes du contrat partent null :
+// l'affaire arrive NOUVELLE et sera complétée à l'édition côté jeu (R2/R3).
+export function payloadPushJeuDe(p: PayloadJeu): Record<string, unknown> {
+  const productType =
+    p.produit === "CREDIT_BAIL" ||
+      p.produit === "CAPITAL" ||
+      p.produit === "PRET_PARTICIPATIF"
+      ? p.produit
+      : null;
+  return {
+    zohoDealId: p.zohoDealId,
+    name: p.name,
+    beneficiary: p.beneficiary,
+    region: p.region,
+    departement: p.departement,
+    ville: p.ville,
+    gps: p.gps,
+    credibilityNote:
+      p.credibilityNote !== null &&
+        p.credibilityNote >= 0 &&
+        p.credibilityNote <= 20
+        ? Math.round(p.credibilityNote)
+        : null,
+    productType,
+    targetAmountCents:
+      p.montantEuros !== null &&
+        p.montantEuros > 0 &&
+        p.montantEuros * 100 <= 10_000_000_000
+        ? p.montantEuros * 100
+        : null,
+    durationMonths:
+      p.dureeMois !== null && p.dureeMois >= 12 && p.dureeMois <= 360
+        ? p.dureeMois
+        : null,
+    targetIrr:
+      p.triPct !== null && p.triPct >= 0 && p.triPct <= 60
+        ? p.triPct
+        : null,
+    descriptionActivity: p.synthese,
+    descriptionEquipment: p.description,
+  };
+}
+
 // Sélection à l'écran BOA-7 : affaires SELECTIONNEE (prêtes) et ENVOYEE
 // (déjà poussées, conservées pour lecture du payload historique).
 export interface LigneEnvoi {

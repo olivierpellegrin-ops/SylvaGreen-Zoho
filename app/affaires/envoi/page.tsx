@@ -95,8 +95,8 @@ export default async function EnvoiPage() {
               </button>
             )}
             <span className="pill">
-              Un doublon zohoDealId est ignoré (idempotence) · une affaire déjà envoyée n&apos;est
-              pas re-pushée.
+              Chaque payload est POUSSÉ au stock du jeu (POST /api/game-push, secret partagé) ;
+              une affaire déjà connue du jeu est ignorée (idempotence zohoDealId).
             </span>
           </div>
         </div>

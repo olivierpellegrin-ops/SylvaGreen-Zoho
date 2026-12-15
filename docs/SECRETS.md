@@ -13,6 +13,7 @@ d'environnement (local `.env` non committé, secrets Vercel en production).
 | `PAPPERS_API_KEY` | API Pappers (finances via /entreprise) | A4 |
 | `MISTRAL_API_KEY` / `MISTRAL_MODEL` | Agent-bénéficiaires (due diligence IA, mistral-large-latest par défaut) | A4 |
 | `GAME_DATABASE_URL` | Base Prisma DU JEU (onglet Clubs, D-CLB0b : lecture directe, aucune sync) | C2 |
+| `GAME_PUSH_URL` / `GAME_PUSH_SECRET` | Jonction affaires : endpoint /api/game-push du jeu + secret partagé (MÊME valeur que GAME_PUSH_SECRET côté jeu) | G1 |
 
 En production : variables Vercel, jamais dans le repo. Guide complet dans
 `docs/DEPLOIEMENT.md` (brique C9).
