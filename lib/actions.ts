@@ -8,7 +8,7 @@ import { prismaJeu } from "@/lib/dbJeu";
 import { lireTamponZoho, chercherCompte, lireInvestisseursBalises, lireAnimateursBalises } from "@/lib/zoho";
 import { ficheDiligence } from "@/lib/pappers";
 import { noterDiligence, POIDS_DEFAUT } from "@/lib/diligence";
-import { payloadJeuDe } from "@/lib/jeu";
+import { payloadJeuDe, payloadPushJeuDe, type PayloadJeu } from "@/lib/jeu";
 
 // Brique A3 — synchro du tampon Zoho : Deals balisés « Carbon-Stop » du
 // pipeline « Refinancement ». Idempotent, JAMAIS de suppression (archivage
@@ -407,46 +407,114 @@ export async function envoyerAuJeu(): Promise<void> {
   if (!session) throw new Error("Session expirée : reconnectez-vous.");
   const actor = session.user?.name ?? "administrateur";
 
+  // Jonction RÉELLE avec le jeu (brique G1 du chantier 2, retour du
+  // 15/12) : le bouton pousse chaque payload au stock ReadyDeal DU
+  // JEU par POST /api/game-push (secret partagé x-game-push-secret).
+  // Le journal GamePushLog local reste la mémoire des payloads mais
+  // ne remplace pas le push : une affaire n'est visible des clubs que
+  // si le jeu l'a créée, ou la connaît déjà (idempotence zohoDealId,
+  // R5). Les affaires ENVOYEE ici mais jamais reçues par le jeu sont
+  // RATTRAPÉES à chaque clic.
+
+  const pushUrl = process.env.GAME_PUSH_URL;
+  const pushSecret = process.env.GAME_PUSH_SECRET;
+  if (!pushUrl || !pushSecret) {
+    throw new Error(
+      "Push vers le jeu non configuré : renseignez GAME_PUSH_URL " +
+      '(ex. "http://localhost:3500/api/game-push") et GAME_PUSH_SECRET ' +
+      "(même valeur que le .env du jeu) dans le .env du back-office, " +
+      "puis relancez npm run dev.",
+    );
+  }
+
   let meta: Record<string, unknown> = {};
   let envoyees = 0;
-  let ignorees = 0;
+  let rattrapees = 0;
+  let poussees = 0;
+  let dejaConnues = 0;
+  let totales = 0;
+  const erreurs: string[] = [];
   try {
     const selection = await prisma.affaire.findMany({
-      where: { status: "SELECTIONNEE" },
+      where: { status: { in: ["SELECTIONNEE", "ENVOYEE"] } },
       orderBy: { createdAt: "asc" },
       include: {
         analyses: { orderBy: { createdAt: "desc" } as const, take: 1 },
         push: true,
       },
     });
+    totales = selection.length;
     for (const a of selection) {
+      // Payload de référence : le journal HISTORIQUE quand il existe
+      // (jamais réécrit), le payload courant pour une nouvelle affaire.
+      const payload: PayloadJeu = a.push
+        ? (a.push.payload as unknown as PayloadJeu)
+        : payloadJeuDe(a);
+
+      let reponse: { status?: string; error?: string } = {};
+      try {
+        const res = await fetch(pushUrl, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-game-push-secret": pushSecret,
+          },
+          body: JSON.stringify(payloadPushJeuDe(payload)),
+          cache: "no-store",
+        });
+        reponse = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          erreurs.push(
+            a.name + " : HTTP " + res.status + (reponse.error ? " - " + reponse.error : ""),
+          );
+          continue;
+        }
+      } catch (e) {
+        erreurs.push(
+          a.name +
+            " : jeu injoignable sur " +
+            pushUrl +
+            " (" +
+            (e instanceof Error ? e.message : String(e)) +
+            ")",
+        );
+        continue;
+      }
+      if (reponse.status === "created") poussees++;
+      else if (reponse.status === "ignored") dejaConnues++;
+      else {
+        erreurs.push(a.name + " : réponse inattendue du jeu.");
+        continue;
+      }
+
       if (a.push) {
-        // Idempotence : le GamePushLog existe déjà → on n'écrase JAMAIS le
-        // payload historique, on aligne seulement l'état.
-        ignorees++;
+        // Déjà journalisée localement : état aligné, rien de plus.
+        rattrapees++;
+      } else {
+        await prisma.gamePushLog.create({
+          data: {
+            affaireId: a.id,
+            payload: JSON.parse(JSON.stringify(payload)),
+          },
+        });
+        envoyees++;
+      }
+      if (a.status === "SELECTIONNEE") {
         await prisma.affaire.update({
           where: { id: a.id },
           data: { status: "ENVOYEE" },
         });
-        continue;
       }
-      await prisma.gamePushLog.create({
-        data: {
-          affaireId: a.id,
-          payload: JSON.parse(JSON.stringify(payloadJeuDe(a))),
-        },
-      });
-      await prisma.affaire.update({
-        where: { id: a.id },
-        data: { status: "ENVOYEE" },
-      });
-      envoyees++;
     }
-    meta = { envoyees, ignorees, totales: selection.length };
+    meta = { totales, envoyees, rattrapees, poussees, dejaConnues, erreurs };
   } catch (e) {
     meta = {
+      totales,
       envoyees,
-      ignorees,
+      rattrapees,
+      poussees,
+      dejaConnues,
+      erreurs,
       erreur: e instanceof Error ? e.message : String(e),
     };
     await prisma.auditLog.create({
@@ -455,11 +523,35 @@ export async function envoyerAuJeu(): Promise<void> {
     throw new Error(e instanceof Error ? e.message : String(e));
   }
 
+  if (totales > 0 && erreurs.length === totales) {
+    await prisma.auditLog.create({
+      data: { action: "ENVOI_JEU", actor, meta: JSON.parse(JSON.stringify(meta)) },
+    });
+    throw new Error(
+      "Aucune affaire n'a pu être poussée au jeu. Vérifiez que le jeu est lancé " +
+      "(npm run dev, port 3500) et que GAME_PUSH_SECRET est identique des deux " +
+      "côtés. Détail : " + erreurs[0],
+    );
+  }
+
   await prisma.auditLog.create({
     data: { action: "ENVOI_JEU", actor, meta: JSON.parse(JSON.stringify(meta)) },
   });
 
+  if (erreurs.length > 0) {
+    const reussies = totales - erreurs.length;
+    throw new Error(
+      "Envoi partiel : " +
+      reussies +
+      "/" +
+      totales +
+      " affaires poussées au jeu. Échecs : " +
+      erreurs.join(" · "),
+    );
+  }
+
   revalidatePath("/affaires");
+  revalidatePath("/affaires/notees");
   revalidatePath("/affaires/a-simuler");
   revalidatePath("/affaires/envoi");
 }
