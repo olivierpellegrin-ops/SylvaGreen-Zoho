@@ -215,6 +215,10 @@ model ReadyDeal {
   clientContributionCents Int?
   clubRaiseCents          Int?
   clubRaisePct            Float?
+  // FO-3 (D4/D5 actés) : prix de l'équipement HT ; la base de
+  // souscription (targetAmountCents) est l'APPORT quand le BO
+  // pousse un montage SPV.
+  equipmentAmountCents    Int?
   appearAtStep         Int         @default(0)
   status               ReadyStatus @default(NEW)
   eventScript          Json?
@@ -395,6 +399,8 @@ model Deal {
   clientContributionCents Int?
   clubRaiseCents          Int?
   clubRaisePct            Float?
+  // FO-3 (D4/D5 actés) : prix de l'équipement HT du montage.
+  equipmentAmountCents    Int?
   appearAtStep            Int             @default(0)
   status                  DealStatus      @default(OPEN)
   // Chantier affaires (G1) : traçabilité de la copie — l'affaire du

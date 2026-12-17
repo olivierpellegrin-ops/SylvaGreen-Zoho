@@ -6,7 +6,7 @@ import BoHeader from "@/components/bo/BoHeader";
 import { selectionPourEnvoi } from "@/lib/jeu";
 import { prisma } from "@/lib/db";
 import { BALISE_JOUEURS, BALISE_ANIMATEURS, type PayloadJoueur, type PayloadAnimateur } from "@/lib/zoho";
-import { envoyerAuJeu, envoyerJoueursAuJeu, envoyerAnimateursAuJeu } from "@/lib/actions";
+import { envoyerAuJeu, envoyerJoueursAuJeu, envoyerAnimateursAuJeu, recalerMontageSpv } from "@/lib/actions";
 
 // BOA-7 : « Envoyer au jeu » — contrat GamePushLog, idempotent par
 // zohoDealId (unicité affaireId). Le payload embarque financeur et region
@@ -23,6 +23,11 @@ export default async function EnvoiPage() {
 
   const lignes = await selectionPourEnvoi();
   const pretes = lignes.filter((l) => !l.envoyee);
+  // FO-3 (D4/D5 actés) : affaires déjà poussées AVANT le re-basing de la
+  // base de souscription sur l'apport — candidates au recalage du stock.
+  const recalables = lignes.filter(
+    (l) => l.envoyee && l.payload.apportSpvEuros !== null,
+  );
 
   // Journal du flux n°2 : dernier payload envoyé par contact (JoueurPushLog).
   const joueursPousses = await prisma.joueurPushLog.findMany({
@@ -103,6 +108,24 @@ export default async function EnvoiPage() {
               une affaire déjà connue du jeu est ignorée (idempotence zohoDealId).
             </span>
           </div>
+          {recalables.length > 0 ? (
+            <div className="toolbar">
+              <form action={recalerMontageSpv}>
+                <button className="btn ghost">
+                  ↻ Recaler {recalables.length} affaire(s) du stock du jeu sur
+                  l&apos;apport du montage SPV
+                </button>
+              </form>
+              <span className="pill">
+                FO-3 (brique 3 « Économie réelle ») : ces affaires ont été poussées
+                avant le calage de la souscription sur l&apos;apport (base = prix HT).
+                Le recalage met à jour leur fiche du stock du jeu — base de
+                souscription = apport du montage, montage SPV complet — sans toucher
+                aux copies déjà simulées dans les clubs. À faire APRÈS
+                npm run db:push côté jeu.
+              </span>
+            </div>
+          ) : null}
         </div>
 
         {/* ----- Brique C5 : flux n°2 « Joueurs » (spec clubs v3.1 §4) ----- */}

@@ -581,6 +581,125 @@ export async function envoyerAuJeu(): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
+// FO-3 (brique 3 « Économie réelle », D4/D5 actés) — recalage du stock du
+// JEU sur l'apport du montage SPV. Les affaires poussées AVANT le re-basing
+// du payload (base = prix HT) sont déjà connues du jeu (idempotence R5 : un
+// re-push est IGNORÉ) : cette action met à jour DIRECTEMENT les ReadyDeal
+// correspondantes dans la base du jeu (prismaJeu) — base de souscription =
+// APPORT, plus les 8 champs SPV et le prix de l'équipement. Ne touche ni au
+// statut, ni aux copies déjà simulées dans les clubs (elles appartiennent à
+// leurs sessions), ni au journal GamePushLog (mémoire historique, jamais
+// réécrit). Journalisée AuditLog RECALAGE_SPV, succès comme échec.
+
+export async function recalerMontageSpv(): Promise<void> {
+  const session = await auth();
+  if (!session) throw new Error("Session expirée : reconnectez-vous.");
+  const actor = session.user?.name ?? "administrateur";
+
+  type MetaRecalage = {
+    totales?: number;
+    recalees?: number;
+    absentes?: number;
+    erreurs?: string[];
+    erreur?: string;
+  };
+  let meta: MetaRecalage = {};
+
+  try {
+    const affaires = await prisma.affaire.findMany({
+      where: { status: "ENVOYEE", apportSpvCents: { not: null } },
+      orderBy: { createdAt: "asc" },
+    });
+    if (affaires.length === 0) {
+      throw new Error(
+        "Aucune affaire envoyée ne porte de montage SPV : synchronisez " +
+          "le tampon puis sélectionnez et envoyez des affaires chiffrées.",
+      );
+    }
+
+    const db = prismaJeu();
+    const erreurs: string[] = [];
+    let recalees = 0;
+    let absentes = 0;
+    for (const a of affaires) {
+      const apport = a.apportSpvCents;
+      // Garde de type : le filtre garantit un apport non nul.
+      if (apport === null) continue;
+      try {
+        const ready = await db.readyDeal.findUnique({
+          where: { zohoDealId: a.zohoDealId },
+          select: { id: true },
+        });
+        if (!ready) {
+          absentes++;
+          continue;
+        }
+        await db.readyDeal.update({
+          where: { zohoDealId: a.zohoDealId },
+          data: {
+            // FO-3 : la base de souscription du jeu devient l'apport.
+            targetAmountCents: apport,
+            equipmentAmountCents: a.amountCents,
+            spvCostCents: a.coutsSpvCents,
+            spvFeesCents: a.fraisMontageCents,
+            financedAmountCents: a.montantFinanceCents,
+            contributionRatioPct: a.ratioApportPct,
+            contributionCents: a.apportSpvCents,
+            clientContributionCents: a.apportClientCents,
+            clubRaiseCents: a.collecteClubCents,
+            clubRaisePct: a.collectePct,
+          },
+        });
+        recalees++;
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        if (msg.includes("does not exist") || msg.includes("column")) {
+          erreurs.push(
+            a.name +
+              " : base du jeu à migrer — lancez npm run db:push côté jeu " +
+              "(colonnes SPV + equipmentAmountCents) puis réessayez.",
+          );
+        } else {
+          erreurs.push(a.name + " : " + msg);
+        }
+      }
+    }
+    meta = { totales: affaires.length, recalees, absentes, erreurs };
+
+    if (erreurs.length > 0) {
+      throw new Error(
+        "Recalage partiel : " +
+          recalees +
+          "/" +
+          affaires.length +
+          " affaire(s) recalée(s). Échecs : " +
+          erreurs.join(" · "),
+      );
+    }
+  } catch (e) {
+    meta = { ...meta, erreur: e instanceof Error ? e.message : String(e) };
+    await prisma.auditLog.create({
+      data: {
+        action: "RECALAGE_SPV",
+        actor,
+        meta: JSON.parse(JSON.stringify(meta)),
+      },
+    });
+    throw new Error(e instanceof Error ? e.message : String(e));
+  }
+
+  await prisma.auditLog.create({
+    data: {
+      action: "RECALAGE_SPV",
+      actor,
+      meta: JSON.parse(JSON.stringify(meta)),
+    },
+  });
+
+  revalidatePath("/affaires/envoi");
+}
+
+// ---------------------------------------------------------------------------
 // Brique A6 — critères modulables (poids des 8 postes, total FIGÉ à 20,
 // arbitrage Olivier 08/12) et archivage motivé (jamais une ENVOYEE).
 // Journalisées AuditLog CRITERES / ARCHIVAGE, succès comme échec.

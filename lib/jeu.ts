@@ -99,16 +99,35 @@ export function payloadJeuDe(a: {
 // Adaptation du payload historique vers le CONTRAT d'entrée du jeu
 // (gamePushSchema, brique G1 du chantier 2) : le jeu IGNORE les clés
 // inconnues, on traduit donc les champs utiles - produit en productType,
-// montantEuros en targetAmountCents, dureeMois en durationMonths,
-// triPct en targetIrr, description en descriptionEquipment, synthese en
-// descriptionActivity. Les valeurs hors bornes du contrat partent null :
-// l'affaire arrive NOUVELLE et sera complétée à l'édition côté jeu (R2/R3).
+// dureeMois en durationMonths, triPct en targetIrr, description en
+// descriptionEquipment, synthese en descriptionActivity. Les valeurs
+// hors bornes du contrat partent null : l'affaire arrive NOUVELLE et
+// sera complétée à l'édition côté jeu (R2/R3).
+// FO-3 (D4/D5 actés, spec chaine-apport-holding) : quand l'affaire
+// porte son montage SPV, la base de souscription du jeu devient
+// l'APPORT (targetAmountCents = contributionCents) au lieu du prix
+// HT de l'équipement - les joueurs souscrivent des blocs de 10 % de
+// l'apport, conformes au montage réel ; le prix HT part dans
+// equipmentAmountCents. Sans montage (affaire non chiffrée), le prix
+// HT reste la base, comme avant.
 export function payloadPushJeuDe(p: PayloadJeu): Record<string, unknown> {
   const productType =
     p.produit === "CREDIT_BAIL" ||
       p.produit === "CAPITAL" ||
       p.produit === "PRET_PARTICIPATIF"
       ? p.produit
+      : null;
+  const equipmentCents =
+    p.montantEuros !== null &&
+      p.montantEuros > 0 &&
+      p.montantEuros * 100 <= 10_000_000_000
+      ? p.montantEuros * 100
+      : null;
+  const apportCents =
+    p.apportSpvEuros !== null &&
+      p.apportSpvEuros > 0 &&
+      p.apportSpvEuros * 100 <= 10_000_000_000
+      ? p.apportSpvEuros * 100
       : null;
   return {
     zohoDealId: p.zohoDealId,
@@ -125,12 +144,9 @@ export function payloadPushJeuDe(p: PayloadJeu): Record<string, unknown> {
         ? Math.round(p.credibilityNote)
         : null,
     productType,
-    targetAmountCents:
-      p.montantEuros !== null &&
-        p.montantEuros > 0 &&
-        p.montantEuros * 100 <= 10_000_000_000
-        ? p.montantEuros * 100
-        : null,
+    // FO-3 : l'apport du montage est la base de souscription dès
+    // qu'il est connu ; repli sur le prix HT (affaire non chiffrée).
+    targetAmountCents: apportCents ?? equipmentCents,
     durationMonths:
       p.dureeMois !== null && p.dureeMois >= 12 && p.dureeMois <= 360
         ? p.dureeMois
@@ -159,6 +175,10 @@ export function payloadPushJeuDe(p: PayloadJeu): Record<string, unknown> {
       p.collectePct !== null && p.collectePct >= 0 && p.collectePct <= 100
         ? p.collectePct
         : null,
+    // FO-3 : prix de l'équipement HT, affiché par le jeu dans la
+    // section « Apport à souscrire » (montant financé = équipement +
+    // frais de montage refacturés).
+    equipmentAmountCents: equipmentCents,
   };
 }
 
