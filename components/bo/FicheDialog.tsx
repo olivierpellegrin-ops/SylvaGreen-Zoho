@@ -118,6 +118,44 @@ export default function FicheDialog({ affaire }: { affaire: AffaireView }) {
               )}
             </div>
           </div>
+          {affaire.montantFinance !== "—" && (
+            <div
+              className="card"
+              style={{ boxShadow: "none", border: "1.5px solid var(--line)", marginTop: 14 }}
+            >
+              <h2>Montage SPV (barème Optim., frais refacturés ×1,20)</h2>
+              <table>
+                <tbody>
+                  <tr>
+                    <td>Coûts SPV</td>
+                    <td>{affaire.coutsSpv}</td>
+                  </tr>
+                  <tr>
+                    <td>Frais de montage facturés</td>
+                    <td>{affaire.fraisMontage}</td>
+                  </tr>
+                  <tr>
+                    <td><b>Montant à financer</b></td>
+                    <td><b>{affaire.montantFinance}</b></td>
+                  </tr>
+                  <tr>
+                    <td>Ratio d&apos;apport</td>
+                    <td>{affaire.ratioApport}</td>
+                  </tr>
+                  <tr>
+                    <td>Apport SPV (dont apport client {affaire.apportClient})</td>
+                    <td>{affaire.apportSpv}</td>
+                  </tr>
+                  <tr>
+                    <td>Collecte club</td>
+                    <td>
+                      {affaire.collecteClub} ({affaire.collectePct} du financé)
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          )}
           <div style={{ display: "flex", gap: 10, marginTop: 14, flexWrap: "wrap" }}>
             <form action={selectionnerAffaire}>
               <input type="hidden" name="affaireId" value={affaire.id} />

@@ -50,6 +50,19 @@ model Affaire {
   durationMonths Int?
   triPct        Int?
   description   String?
+  // Montage SPV « Économie réelle » (brique du 18/12) : importés du deal
+  // chiffré par le workflow chiffrer-montage-spv. Null tant que l'affaire
+  // n'est pas chiffrée ; AUCUN recalcul côté back-office (Zoho = source de
+  // vérité). collecteClub = ce que le club doit collecter une fois déduit
+  // l'apport du client (premier investisseur, arbitrage Olivier 18/12).
+  coutsSpvCents       Int?
+  fraisMontageCents   Int?
+  montantFinanceCents Int?
+  ratioApportPct      Float?
+  apportSpvCents      Int?
+  apportClientCents   Int?
+  collecteClubCents   Int?
+  collectePct         Float?
   status        AffaireStatus @default(NOUVELLE)
   zohoUpdatedAt DateTime? // dernière MAJ Zoho constatée
   analysisObsolete Boolean   @default(false)

@@ -22,6 +22,14 @@ export interface AffaireView {
   duree: string;
   financeur: string;
   tri: string;
+  coutsSpv: string;
+  fraisMontage: string;
+  montantFinance: string;
+  ratioApport: string;
+  apportSpv: string;
+  apportClient: string;
+  collecteClub: string;
+  collectePct: string;
   description: string;
   postes: PosteScore[] | null;
   incomplete: boolean;
@@ -48,6 +56,14 @@ function toView(a: {
   produit: string | null;
   amountCents: number | null;
   durationMonths: number | null;
+  coutsSpvCents: number | null;
+  fraisMontageCents: number | null;
+  montantFinanceCents: number | null;
+  ratioApportPct: number | null;
+  apportSpvCents: number | null;
+  apportClientCents: number | null;
+  collecteClubCents: number | null;
+  collectePct: number | null;
   financeur: string | null;
   triPct: number | null;
   description: string | null;
@@ -81,6 +97,14 @@ function toView(a: {
     duree: months(a.durationMonths),
     financeur: a.financeur ?? "—",
     tri: pct(a.triPct),
+    coutsSpv: euros(a.coutsSpvCents),
+    fraisMontage: euros(a.fraisMontageCents),
+    montantFinance: euros(a.montantFinanceCents),
+    ratioApport: pct(a.ratioApportPct),
+    apportSpv: euros(a.apportSpvCents),
+    apportClient: euros(a.apportClientCents),
+    collecteClub: euros(a.collecteClubCents),
+    collectePct: pct(a.collectePct),
     description: a.description ?? "",
     postes,
     incomplete: !a.siren || !a.region || !a.departement,

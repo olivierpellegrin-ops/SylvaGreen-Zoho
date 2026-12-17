@@ -22,6 +22,17 @@ const CHAMPS_DEALS = [
   "Pipeline",
   "Tag",
   "Modified_Time",
+  // Brique « Économie réelle » (17-18/12) : montage SPV chiffré par le
+  // workflow chiffrer-montage-spv (coûts ×1,20 refacturés, apport 30 %,
+  // client = premier investisseur, collecte club = complément).
+  "Co_ts_SPV",
+  "Frais_de_montage_factur_s",
+  "Montant_financer",
+  "Ratio_d_apport",
+  "Montant_de_l_apport_SPV",
+  "Apport_du_Client",
+  "Collecte_en_pourcentage",
+  "Montant_collect",
 ].join(",");
 
 export interface DealTampon {
@@ -49,6 +60,17 @@ export interface DealTampon {
   durationMonths: number | null;
   financeur: string | null;
   description: string | null;
+  // Montage SPV « Économie réelle » : lus du deal tels que chiffrés par le
+  // workflow (aucun recalcul côté back-office, Zoho reste la source de
+  // vérité). Null tant que l'affaire n'est pas chiffrée.
+  coutsSpvCents: number | null;
+  fraisMontageCents: number | null;
+  montantFinanceCents: number | null;
+  ratioApportPct: number | null;
+  apportSpvCents: number | null;
+  apportClientCents: number | null;
+  collecteClubCents: number | null;
+  collectePct: number | null;
 }
 
 interface DealBrut {
@@ -65,6 +87,14 @@ interface DealBrut {
   Pipeline?: string | null;
   Tag?: { name?: string | null }[] | null;
   Modified_Time?: string | null;
+  Co_ts_SPV?: number | string | null;
+  Frais_de_montage_factur_s?: number | string | null;
+  Montant_financer?: number | string | null;
+  Ratio_d_apport?: number | string | null;
+  Montant_de_l_apport_SPV?: number | string | null;
+  Apport_du_Client?: number | string | null;
+  Collecte_en_pourcentage?: number | string | null;
+  Montant_collect?: number | string | null;
 }
 
 interface PageZoho {
@@ -124,6 +154,18 @@ function versDealTampon(d: DealBrut): DealTampon {
   const prix = d.Prix_d_acquisition_HT;
   const montant = prix == null || prix === "" ? null : Math.round(Number(prix) * 100);
   const duree = d.Dur_e_des_loyers?.match(/(\d{1,3})/);
+  const cents = (v: number | string | null | undefined): number | null => {
+    if (v == null || v === "") return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.round(n * 100) : null;
+  };
+  const pct = (v: number | string | null | undefined): number | null => {
+    if (v == null || v === "") return null;
+    const m = String(v).match(/(\d+(?:[.,]\d+)?)/);
+    if (!m) return null;
+    const n = Number(m[1].replace(",", "."));
+    return Number.isFinite(n) ? n : null;
+  };
   return {
     zohoDealId: String(d.id),
     name: d.Deal_Name?.trim() || "—",
@@ -139,6 +181,14 @@ function versDealTampon(d: DealBrut): DealTampon {
     durationMonths: duree ? Number(duree[1]) : null,
     financeur: d.Financeur_organismes?.name?.trim() || null,
     description: d.Equipement_nature_et_marque?.trim() || d.Description?.trim() || null,
+    coutsSpvCents: cents(d.Co_ts_SPV),
+    fraisMontageCents: cents(d.Frais_de_montage_factur_s),
+    montantFinanceCents: cents(d.Montant_financer),
+    ratioApportPct: pct(d.Ratio_d_apport),
+    apportSpvCents: cents(d.Montant_de_l_apport_SPV),
+    apportClientCents: cents(d.Apport_du_Client),
+    collecteClubCents: cents(d.Montant_collect),
+    collectePct: pct(d.Collecte_en_pourcentage),
   };
 }
 

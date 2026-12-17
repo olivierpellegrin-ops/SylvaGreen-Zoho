@@ -42,6 +42,7 @@ export default async function TamponPage() {
                 <th>Affaire</th>
                 <th>Bénéficiaire</th>
                 <th>Financeur</th>
+                <th>Montant financé</th>
                 <th>Région</th>
                 <th>Étape Zoho</th>
                 <th>MAJ Zoho</th>
@@ -63,6 +64,7 @@ export default async function TamponPage() {
                   </td>
                   <td>{a.beneficiary}</td>
                   <td>{a.financeur}</td>
+                  <td>{a.montantFinance}</td>
                   <td>{a.region}</td>
                   <td>{a.etape}</td>
                   <td>

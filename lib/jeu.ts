@@ -24,6 +24,14 @@ export interface PayloadJeu {
   montantEuros: number | null;
   dureeMois: number | null;
   triPct: number | null;
+  coutsSpvEuros: number | null;
+  fraisMontageEuros: number | null;
+  montantFinanceEuros: number | null;
+  ratioApportPct: number | null;
+  apportSpvEuros: number | null;
+  apportClientEuros: number | null;
+  collecteClubEuros: number | null;
+  collectePct: number | null;
 }
 
 // Construit le payload depuis une ligne Affaire (avec sa dernière analyse).
@@ -40,6 +48,14 @@ export function payloadJeuDe(a: {
   amountCents: number | null;
   durationMonths: number | null;
   triPct: number | null;
+  coutsSpvCents: number | null;
+  fraisMontageCents: number | null;
+  montantFinanceCents: number | null;
+  ratioApportPct: number | null;
+  apportSpvCents: number | null;
+  apportClientCents: number | null;
+  collecteClubCents: number | null;
+  collectePct: number | null;
   description: string | null;
   analyses: { note: number; report: unknown }[];
 }): PayloadJeu {
@@ -65,6 +81,18 @@ export function payloadJeuDe(a: {
     montantEuros: a.amountCents != null ? Math.round(a.amountCents / 100) : null,
     dureeMois: a.durationMonths,
     triPct: a.triPct,
+    coutsSpvEuros: a.coutsSpvCents != null ? Math.round(a.coutsSpvCents / 100) : null,
+    fraisMontageEuros:
+      a.fraisMontageCents != null ? Math.round(a.fraisMontageCents / 100) : null,
+    montantFinanceEuros:
+      a.montantFinanceCents != null ? Math.round(a.montantFinanceCents / 100) : null,
+    ratioApportPct: a.ratioApportPct,
+    apportSpvEuros: a.apportSpvCents != null ? Math.round(a.apportSpvCents / 100) : null,
+    apportClientEuros:
+      a.apportClientCents != null ? Math.round(a.apportClientCents / 100) : null,
+    collecteClubEuros:
+      a.collecteClubCents != null ? Math.round(a.collecteClubCents / 100) : null,
+    collectePct: a.collectePct,
   };
 }
 
@@ -113,6 +141,24 @@ export function payloadPushJeuDe(p: PayloadJeu): Record<string, unknown> {
         : null,
     descriptionActivity: p.synthese,
     descriptionEquipment: p.description,
+    // Montage SPV (économie réelle, barème Optim. acté 18/12) : le jeu ignore
+    // les clés inconnues tant que le contrat G1 n'est pas étendu (chantier 2).
+    spvCostCents: p.coutsSpvEuros !== null ? p.coutsSpvEuros * 100 : null,
+    spvFeesCents: p.fraisMontageEuros !== null ? p.fraisMontageEuros * 100 : null,
+    financedAmountCents:
+      p.montantFinanceEuros !== null ? p.montantFinanceEuros * 100 : null,
+    contributionRatioPct:
+      p.ratioApportPct !== null && p.ratioApportPct >= 0 && p.ratioApportPct <= 100
+        ? p.ratioApportPct
+        : null,
+    contributionCents: p.apportSpvEuros !== null ? p.apportSpvEuros * 100 : null,
+    clientContributionCents:
+      p.apportClientEuros !== null ? p.apportClientEuros * 100 : null,
+    clubRaiseCents: p.collecteClubEuros !== null ? p.collecteClubEuros * 100 : null,
+    clubRaisePct:
+      p.collectePct !== null && p.collectePct >= 0 && p.collectePct <= 100
+        ? p.collectePct
+        : null,
   };
 }
 
