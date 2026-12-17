@@ -385,6 +385,16 @@ model Deal {
   partPerSubscriberCents  Int
   expectedTriPercent      Float
   durationMonths          Int
+  // Montage SPV réel (brique 3, FO-2 « Apport à souscrire ») :
+  // copiés depuis la ReadyDeal à la simulation, nullable.
+  spvCostCents            Int?
+  spvFeesCents            Int?
+  financedAmountCents     Int?
+  contributionRatioPct    Float?
+  contributionCents       Int?
+  clientContributionCents Int?
+  clubRaiseCents          Int?
+  clubRaisePct            Float?
   appearAtStep            Int             @default(0)
   status                  DealStatus      @default(OPEN)
   // Chantier affaires (G1) : traçabilité de la copie — l'affaire du
