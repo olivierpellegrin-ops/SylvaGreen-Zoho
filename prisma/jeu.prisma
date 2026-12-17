@@ -204,6 +204,17 @@ model ReadyDeal {
   targetAmountCents    Int?
   durationMonths       Int?
   targetIrr            Float?
+  // Montage SPV (barème Optim. acté 18/12, poussé par le BO via
+  // /api/game-push) : apport client = premier investisseur du club,
+  // il compte DANS l'apport (arbitrage 17/12).
+  spvCostCents            Int?
+  spvFeesCents            Int?
+  financedAmountCents     Int?
+  contributionRatioPct    Float?
+  contributionCents       Int?
+  clientContributionCents Int?
+  clubRaiseCents          Int?
+  clubRaisePct            Float?
   appearAtStep         Int         @default(0)
   status               ReadyStatus @default(NEW)
   eventScript          Json?
