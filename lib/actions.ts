@@ -61,6 +61,12 @@ export async function synchroniserTampon(): Promise<void> {
             apportClientCents: d.apportClientCents,
             collecteClubCents: d.collecteClubCents,
             collectePct: d.collectePct,
+            // Moteur SPV (21/12) : loyers réels du chiffrage. clubMarginPct
+            // (part de la marge revenant au club) n'est PAS lu au CRM :
+            // null = défaut 50 au transport, override préservé en update.
+            loyerClientCents: d.loyerClientCents,
+            loyerBanqueCents: d.loyerBanqueCents,
+            vrCents: d.vrCents,
             financeur: d.financeur,
             description: d.description,
             zohoUpdatedAt: new Date(),
@@ -89,6 +95,9 @@ export async function synchroniserTampon(): Promise<void> {
         existante.apportClientCents !== d.apportClientCents ||
         existante.collecteClubCents !== d.collecteClubCents ||
         existante.collectePct !== d.collectePct ||
+        existante.loyerClientCents !== d.loyerClientCents ||
+        existante.loyerBanqueCents !== d.loyerBanqueCents ||
+        existante.vrCents !== d.vrCents ||
         existante.financeur !== d.financeur ||
         existante.description !== d.description;
       if (!modifiee) {
@@ -117,6 +126,9 @@ export async function synchroniserTampon(): Promise<void> {
           apportClientCents: d.apportClientCents,
           collecteClubCents: d.collecteClubCents,
           collectePct: d.collectePct,
+          loyerClientCents: d.loyerClientCents,
+          loyerBanqueCents: d.loyerBanqueCents,
+          vrCents: d.vrCents,
           financeur: d.financeur,
           description: d.description,
           analysisObsolete: true,
@@ -637,8 +649,13 @@ export async function recalerMontageSpv(): Promise<void> {
         await db.readyDeal.update({
           where: { zohoDealId: a.zohoDealId },
           data: {
-            // FO-3 : la base de souscription du jeu devient l'apport.
-            targetAmountCents: apport,
+            // FO-3 + D6 (21/12) : la base de souscription du jeu devient
+            // l'apport UNIQUEMENT en crédit-bail (montage SPV) ; capital
+            // et prêt participatif souscrivent la LEVÉE / le PRÊT entier —
+            // la base reste le prix HT (fix des Corrèze BGI/MAL/GAU
+            // souscrites sur l'« apport »).
+            targetAmountCents:
+              a.produit === "CREDIT_BAIL" ? apport : a.amountCents,
             equipmentAmountCents: a.amountCents,
             spvCostCents: a.coutsSpvCents,
             spvFeesCents: a.fraisMontageCents,
@@ -648,6 +665,14 @@ export async function recalerMontageSpv(): Promise<void> {
             clientContributionCents: a.apportClientCents,
             clubRaiseCents: a.collecteClubCents,
             clubRaisePct: a.collectePct,
+            // Moteur SPV (21/12) : loyers réels + part club (défaut 50,
+            // partage 50/50 Lesbats). Le jeu ignore ces clés tant que sa
+            // migration v3.16.0 n'est pas passée (message de migration
+            // explicite attrapé plus bas).
+            loyerClientCents: a.loyerClientCents,
+            loyerBanqueCents: a.loyerBanqueCents,
+            vrCents: a.vrCents,
+            clubMarginPct: a.clubMarginPct ?? 50,
           },
         });
         recalees++;

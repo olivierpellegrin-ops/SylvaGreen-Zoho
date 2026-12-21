@@ -219,6 +219,14 @@ model ReadyDeal {
   // souscription (targetAmountCents) est l'APPORT quand le BO
   // pousse un montage SPV.
   equipmentAmountCents    Int?
+  // Moteur SPV (21/12) : loyers réels du chiffrage et part de la marge
+  // revenant au club (partage 50/50 Lesbats, défaut 50) — transportés par
+  // le payload BO et le recalage ; le générateur d'échéancier SPV du jeu
+  // (v3.16.0) en dérive la marge mensuelle et la restitution.
+  loyerClientCents        Int?
+  loyerBanqueCents        Int?
+  vrCents                 Int?
+  clubMarginPct           Float?
   appearAtStep         Int         @default(0)
   status               ReadyStatus @default(NEW)
   eventScript          Json?
@@ -401,6 +409,12 @@ model Deal {
   clubRaisePct            Float?
   // FO-3 (D4/D5 actés) : prix de l'équipement HT du montage.
   equipmentAmountCents    Int?
+  // Moteur SPV (21/12) : loyers réels et part club, copiés depuis la
+  // ReadyDeal à la simulation (même convention que les champs SPV).
+  loyerClientCents        Int?
+  loyerBanqueCents        Int?
+  vrCents                 Int?
+  clubMarginPct           Float?
   appearAtStep            Int             @default(0)
   status                  DealStatus      @default(OPEN)
   // Chantier affaires (G1) : traçabilité de la copie — l'affaire du

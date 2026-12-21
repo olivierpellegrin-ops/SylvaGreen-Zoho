@@ -64,6 +64,17 @@ model Affaire {
   apportClientCents   Int?
   collecteClubCents   Int?
   collectePct         Float?
+  // Moteur SPV (21/12, brique « vérification des calculs ») : loyers réels
+  // du montage. Loyer_mensuel_propos (CRM) = loyer mensuel CLIENT ; le loyer
+  // BANCAIRE est calculé à la synchro par annuité (taux nominal proportionnel
+  // r/12, VR payée en sus) sur le prêt = financé − apport ; Valeur_r_siduelle
+  // = option d'achat. clubMarginPct : part de la marge SPV revenant au club
+  // (partage 50/50 Lesbats) — NON lue au CRM (null = 50 au transport), c'est
+  // l'override par affaire côté back-office.
+  loyerClientCents    Int?
+  loyerBanqueCents    Int?
+  vrCents             Int?
+  clubMarginPct       Float?
   status        AffaireStatus @default(NOUVELLE)
   zohoUpdatedAt DateTime? // dernière MAJ Zoho constatée
   analysisObsolete Boolean   @default(false)
