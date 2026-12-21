@@ -2,7 +2,11 @@
 
 import { useRef, useState } from "react";
 import type { AffaireView } from "@/lib/data";
-import { archiverAffaire, selectionnerAffaire } from "@/lib/actions";
+import {
+  archiverAffaire,
+  enregistrerPartClub,
+  selectionnerAffaire,
+} from "@/lib/actions";
 
 // BOA-3 : fiche affaire en pop-up EXCLUSIF (fermeture obligatoire pour
 // réaccéder au back-office), dialog natif HTML comme en maquette.
@@ -150,6 +154,46 @@ export default function FicheDialog({ affaire }: { affaire: AffaireView }) {
                     <td>Collecte club</td>
                     <td>
                       {affaire.collecteClub} ({affaire.collectePct} du financé)
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>
+                      Part club sur la marge SPV
+                      <br />
+                      <small>
+                        {affaire.clubMarginPct !== null
+                          ? `${affaire.clubMarginPct} % (surcharge par affaire)`
+                          : "50 % (défaut, partage 50/50)"}
+                      </small>
+                    </td>
+                    <td>
+                      {/* Brique « part club » (21/12) : override PAR AFFAIRE,
+                          vide = défaut 50. Transporté au jeu par le poussage
+                          et le recalage ; le recalage régénère l'échéancier
+                          des affaires déjà simulées en club. */}
+                      <form
+                        action={enregistrerPartClub}
+                        style={{ display: "flex", gap: 6, flexWrap: "wrap" }}
+                      >
+                        <input
+                          type="hidden"
+                          name="affaireId"
+                          value={affaire.id}
+                        />
+                        <input
+                          name="clubMarginPct"
+                          type="number"
+                          min={0}
+                          max={100}
+                          step={0.1}
+                          placeholder="ex. 60 (vide = 50)"
+                          defaultValue={affaire.clubMarginPct ?? ""}
+                          style={{ width: 140 }}
+                        />
+                        <button type="submit" className="btn tiny ghost">
+                          Enregistrer
+                        </button>
+                      </form>
                     </td>
                   </tr>
                 </tbody>

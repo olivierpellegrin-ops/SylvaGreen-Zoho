@@ -114,6 +114,45 @@ export function payloadJeuDe(a: {
   };
 }
 
+// Traduction du libellé CRM « Type de produit » vers l'énumération du
+// jeu (bug 21/12 « montant 642 703 au lieu de l'apport ») : le CRM dit
+// « Location/Cession » (crédit-bail) ou « Prise de capital », JAMAIS
+// CREDIT_BAIL/CAPITAL — sans cette table, le payload ET le recalage
+// prenaient les affaires pour des affaires SANS type : productType
+// null au jeu et base de souscription repliée sur le prix HT au lieu
+// de l'apport SPV. Normalisation sans accents ni séparateurs, ordre
+// participatif > capital > location (un libellé inconnu reste null,
+// l'affaire est à typer à l'édition).
+export function produitVersType(
+  produit: string | null
+): "CREDIT_BAIL" | "CAPITAL" | "PRET_PARTICIPATIF" | null {
+  if (produit === null) return null;
+  if (
+    produit === "CREDIT_BAIL" ||
+    produit === "CAPITAL" ||
+    produit === "PRET_PARTICIPATIF"
+  ) {
+    return produit;
+  }
+  const norm = produit
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z]/g, "");
+  if (norm.includes("participatif") || norm.includes("particip")) {
+    return "PRET_PARTICIPATIF";
+  }
+  if (norm.includes("capital")) return "CAPITAL";
+  if (
+    norm.includes("location") ||
+    norm.includes("cession") ||
+    norm.includes("creditbail")
+  ) {
+    return "CREDIT_BAIL";
+  }
+  return null;
+}
+
 // Adaptation du payload historique vers le CONTRAT d'entrée du jeu
 // (gamePushSchema, brique G1 du chantier 2) : le jeu IGNORE les clés
 // inconnues, on traduit donc les champs utiles - produit en productType,
@@ -129,12 +168,10 @@ export function payloadJeuDe(a: {
 // equipmentAmountCents. Sans montage (affaire non chiffrée), le prix
 // HT reste la base, comme avant.
 export function payloadPushJeuDe(p: PayloadJeu): Record<string, unknown> {
-  const productType =
-    p.produit === "CREDIT_BAIL" ||
-      p.produit === "CAPITAL" ||
-      p.produit === "PRET_PARTICIPATIF"
-      ? p.produit
-      : null;
+  // Libellé CRM traduit (21/12) : « Location/Cession » → CREDIT_BAIL,
+  // « Prise de capital » → CAPITAL — les strictes égalités d'avant ne
+  // matchaient JAMAIS, productType partait null à chaque push.
+  const productType = produitVersType(p.produit);
   const equipmentCents =
     p.montantEuros !== null &&
       p.montantEuros > 0 &&

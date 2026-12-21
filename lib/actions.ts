@@ -8,7 +8,8 @@ import { prismaJeu } from "@/lib/dbJeu";
 import { lireTamponZoho, chercherCompte, lireInvestisseursBalises, lireAnimateursBalises } from "@/lib/zoho";
 import { ficheDiligence } from "@/lib/pappers";
 import { noterDiligence, POIDS_DEFAUT } from "@/lib/diligence";
-import { payloadJeuDe, payloadPushJeuDe, type PayloadJeu } from "@/lib/jeu";
+import { payloadJeuDe, payloadPushJeuDe, produitVersType, type PayloadJeu } from "@/lib/jeu";
+import { buildSpvScheduleRows } from "@/lib/spvSchedule";
 
 // Brique A3 — synchro du tampon Zoho : Deals balisés « Carbon-Stop » du
 // pipeline « Refinancement ». Idempotent, JAMAIS de suppression (archivage
@@ -598,7 +599,8 @@ export async function envoyerAuJeu(): Promise<void> {
 // du payload (base = prix HT) sont déjà connues du jeu (idempotence R5 : un
 // re-push est IGNORÉ) : cette action met à jour DIRECTEMENT les ReadyDeal
 // correspondantes dans la base du jeu (prismaJeu) — base de souscription =
-// APPORT, plus les 8 champs SPV et le prix de l'équipement. Ne touche ni au
+// APPORT, plus les 8 champs SPV, le prix de l'équipement et, depuis le
+// 21/12, la durée en mois du tampon quand elle est valide. Ne touche ni au
 // statut, ni aux copies déjà simulées dans les clubs (elles appartiennent à
 // leurs sessions), ni au journal GamePushLog (mémoire historique, jamais
 // réécrit). Journalisée AuditLog RECALAGE_SPV, succès comme échec.
@@ -611,6 +613,9 @@ export async function recalerMontageSpv(): Promise<void> {
   type MetaRecalage = {
     totales?: number;
     recalees?: number;
+    // Brique 2 (21/12) : copies déjà simulées en club dont l'échéancier
+    // V3 a été régénéré par ce recalage.
+    copiesRecalees?: number;
     absentes?: number;
     erreurs?: string[];
     erreur?: string;
@@ -632,11 +637,17 @@ export async function recalerMontageSpv(): Promise<void> {
     const db = prismaJeu();
     const erreurs: string[] = [];
     let recalees = 0;
+    let copiesRecalees = 0;
     let absentes = 0;
     for (const a of affaires) {
       const apport = a.apportSpvCents;
       // Garde de type : le filtre garantit un apport non nul.
       if (apport === null) continue;
+      // Type de produit traduit du libellé CRM (21/12) : le test
+      // d'avant (`a.produit === "CREDIT_BAIL"`) ne matchait JAMAIS
+      // (le tampon porte « Location/Cession »), la base restait au
+      // prix HT au lieu de l'apport.
+      const typeJeu = produitVersType(a.produit);
       try {
         const ready = await db.readyDeal.findUnique({
           where: { zohoDealId: a.zohoDealId },
@@ -655,8 +666,25 @@ export async function recalerMontageSpv(): Promise<void> {
             // la base reste le prix HT (fix des Corrèze BGI/MAL/GAU
             // souscrites sur l'« apport »).
             targetAmountCents:
-              a.produit === "CREDIT_BAIL" ? apport : a.amountCents,
+              typeJeu === "CREDIT_BAIL" ? apport : a.amountCents,
+            // Le push historique ne portait PAS le type (libellé CRM
+            // non traduit → productType null au jeu) : le recalage le
+            // pose désormais, l'éditeur du jeu pré-remplit le bon
+            // produit. Un libellé inconnu n'écrase rien.
+            ...(typeJeu !== null ? { productType: typeJeu } : {}),
             equipmentAmountCents: a.amountCents,
+            // Durée (21/12, retour Olivier « durée 0 ») : l'envoi au jeu
+            // REJOUE le payload historique journalisé au premier envoi —
+            // une durée d'époque (ex. 6, refusée par la garde 12-360)
+            // arrive null sur la fiche recréée. Le recalage réécrit la
+            // durée COURANTE du tampon quand elle est valide ; sinon la
+            // fiche garde sa valeur (une saisie manuelle n'est jamais
+            // écrasée par une donnée invalide).
+            ...(a.durationMonths !== null &&
+            a.durationMonths >= 12 &&
+            a.durationMonths <= 360
+              ? { durationMonths: a.durationMonths }
+              : {}),
             spvCostCents: a.coutsSpvCents,
             spvFeesCents: a.fraisMontageCents,
             financedAmountCents: a.montantFinanceCents,
@@ -675,6 +703,68 @@ export async function recalerMontageSpv(): Promise<void> {
             clubMarginPct: a.clubMarginPct ?? 50,
           },
         });
+
+        // Brique 2 (21/12, « comment modifier le 50 % ») : le recalage
+        // ne réglait que le STOCK — les affaires déjà simulées en club
+        // gardaient leur ancien échéancier jusqu'à une re-simulation
+        // manuelle. Les copies crédit-bail chiffrées sont mises à jour
+        // (loyers réels, part club, durée) et leur échéancier V3 est
+        // RÉGÉNÉRÉ : le jeu recalcule son journal depuis l'origine à
+        // chaque validation de jalon, l'effet tombe donc au prochain
+        // jalon validé. La base de souscription des copies n'est
+        // JAMAIS touchée : les souscriptions vivantes font foi. Une
+        // copie non crédit-bail ou un calibrage incomplet ne déclenche
+        // AUCUNE écriture (repli explicite, jamais de destruction).
+        if (typeJeu === "CREDIT_BAIL") {
+          const copies = await db.deal.findMany({
+            where: { readyDealId: ready.id },
+          });
+          for (const copie of copies) {
+            if (copie.type !== "CREDIT_BAIL") continue;
+            const duree =
+              a.durationMonths !== null &&
+              a.durationMonths >= 12 &&
+              a.durationMonths <= 360
+                ? a.durationMonths
+                : copie.durationMonths;
+            const pretBancaireCents =
+              a.montantFinanceCents !== null
+                ? a.montantFinanceCents -
+                  (a.apportSpvCents ?? copie.targetAmountCents)
+                : null;
+            const entries = buildSpvScheduleRows({
+              targetAmountCents: copie.targetAmountCents,
+              loyerClientCents: a.loyerClientCents,
+              loyerBanqueCents: a.loyerBanqueCents,
+              vrClientCents: a.vrCents,
+              clubMarginPct: a.clubMarginPct ?? 50,
+              pretBancaireCents,
+              durationMonths: duree,
+            });
+            if (entries.length === 0) continue;
+            await db.deal.update({
+              where: { id: copie.id },
+              data: {
+                loyerClientCents: a.loyerClientCents,
+                loyerBanqueCents: a.loyerBanqueCents,
+                vrCents: a.vrCents,
+                clubMarginPct: a.clubMarginPct ?? 50,
+                ...(a.durationMonths !== null &&
+                a.durationMonths >= 12 &&
+                a.durationMonths <= 360
+                  ? { durationMonths: a.durationMonths }
+                  : {}),
+              },
+            });
+            await db.scheduleEntry.deleteMany({
+              where: { dealId: copie.id },
+            });
+            await db.scheduleEntry.createMany({
+              data: entries.map((entry) => ({ ...entry, dealId: copie.id })),
+            });
+            copiesRecalees++;
+          }
+        }
         recalees++;
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
@@ -689,7 +779,13 @@ export async function recalerMontageSpv(): Promise<void> {
         }
       }
     }
-    meta = { totales: affaires.length, recalees, absentes, erreurs };
+    meta = {
+      totales: affaires.length,
+      recalees,
+      copiesRecalees,
+      absentes,
+      erreurs,
+    };
 
     if (erreurs.length > 0) {
       throw new Error(
@@ -775,6 +871,57 @@ export async function enregistrerPoids(formData: FormData): Promise<void> {
   });
   revalidatePath("/affaires/criteres");
   revalidatePath("/affaires/due-diligence");
+}
+
+// Brique « part club » (21/12) : la part de la marge SPV revenant au
+// club est un override PAR AFFAIRE (null = défaut 50, partage 50/50
+// Lesbats), porté par le tampon — le CRM ne l'a pas (choix du 21/12).
+// Éditable dans la fiche du tampon ; le poussage et le recalage la
+// transportent vers le jeu, et le recalage régénère depuis la brique 2
+// l'échéancier V3 des affaires déjà simulées en club.
+export async function enregistrerPartClub(formData: FormData): Promise<void> {
+  const session = await auth();
+  if (!session) throw new Error("Session expirée : reconnectez-vous.");
+  const actor = session.user?.name ?? "administrateur";
+
+  const affaireId = String(formData.get("affaireId") ?? "");
+  const brut = String(formData.get("clubMarginPct") ?? "").trim();
+  // Champ vide = retour au défaut (null) : la part redevient 50 au
+  // transport. Sinon : nombre de 0 à 100, décimales admises (le moteur
+  // du jeu la borne de toute façon au transport et au calcul).
+  let clubMarginPct: number | null = null;
+  if (brut !== "") {
+    const v = Number(brut.replace(",", "."));
+    if (!Number.isFinite(v) || v < 0 || v > 100) {
+      throw new Error(
+        `Part club invalide (« ${brut} ») : saisir un nombre de 0 à 100, ou laisser vide pour revenir au défaut 50 %.`
+      );
+    }
+    clubMarginPct = v;
+  }
+  const affaire = await prisma.affaire.findUnique({
+    where: { id: affaireId },
+    select: { id: true, name: true, clubMarginPct: true },
+  });
+  if (!affaire) throw new Error("Affaire inconnue.");
+  await prisma.affaire.update({
+    where: { id: affaire.id },
+    data: { clubMarginPct },
+  });
+  await prisma.auditLog.create({
+    data: {
+      action: "PART_CLUB",
+      actor,
+      meta: JSON.parse(
+        JSON.stringify({
+          affaire: affaire.name,
+          ancien: affaire.clubMarginPct,
+          clubMarginPct,
+        })
+      ),
+    },
+  });
+  revalidatePath("/affaires/tampon");
 }
 
 export async function archiverAffaire(formData: FormData): Promise<void> {

@@ -484,3 +484,19 @@ message « base du jeu non joignable », le reste du BO fonctionne.
   au jeu les nouvelles affaires, Recaler les affaires déjà poussées (base = apport au
   centime pour les CB, base = levée pour capital/PP, + loyers), puis re-simuler dans un
   club (retirer les anciennes copies au préalable ou réinitialiser la session).
+- **RECETTE « PART CLUB » ET TYPAGE FAITE (21/12, v0.17.0)** : la recette du
+  stock réel (9 affaires re-poussées) a révélé que le libellé CRM
+  « Location/Cession » / « Prise de capital » n'était jamais traduit vers
+  l'énumération du jeu : `produitVersType()` (normalisation sans accents,
+  ordre participatif > capital > location/cession, libellé inconnu → null)
+  équipe le payload ET le recalage ; le recalage pose désormais
+  `productType` et `durationMonths` (12-360) sur les ReadyDeal du jeu. La
+  part de la marge SPV revenant au club est éditable PAR AFFAIRE dans la
+  fiche du tampon (`enregistrerPartClub`, audit `PART_CLUB`, null = défaut
+  50), transportée par le poussage et le recalage ; le recalage RÉGÉNÈRE
+  l'échéancier V3 des copies déjà simulées en club (`lib/spvSchedule.ts`,
+  réplique conforme du moteur du jeu à maintenir en sync ; la base de
+  souscription des copies n'est jamais touchée, meta `copiesRecalees`),
+  effet au prochain jalon validé. ⚠ Migration additive : `PART_CLUB` dans
+  l'enum `AuditAction` — `npm run db:push` côté BO (déjà appliqué en
+  recette le 21/12) puis `npm run dev`.

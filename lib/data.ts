@@ -30,6 +30,10 @@ export interface AffaireView {
   apportClient: string;
   collecteClub: string;
   collectePct: string;
+  // Moteur SPV (21/12) : part de la marge SPV revenant au club,
+  // override PAR AFFAIRE (null = défaut 50, partage 50/50 Lesbats),
+  // éditable dans la fiche du tampon (enregistrerPartClub).
+  clubMarginPct: number | null;
   description: string;
   postes: PosteScore[] | null;
   incomplete: boolean;
@@ -64,6 +68,7 @@ function toView(a: {
   apportClientCents: number | null;
   collecteClubCents: number | null;
   collectePct: number | null;
+  clubMarginPct: number | null;
   financeur: string | null;
   triPct: number | null;
   description: string | null;
@@ -105,6 +110,7 @@ function toView(a: {
     apportClient: euros(a.apportClientCents),
     collecteClub: euros(a.collecteClubCents),
     collectePct: pct(a.collectePct),
+    clubMarginPct: a.clubMarginPct,
     description: a.description ?? "",
     postes,
     incomplete: !a.siren || !a.region || !a.departement,
