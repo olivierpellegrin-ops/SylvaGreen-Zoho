@@ -28,6 +28,9 @@ enum AuditAction {
   ENVOI_JOUEURS
   ENVOI_ANIMATEURS
   RELANCE_ESPACE
+  // Brique « part club » (21/12) : surcharge par affaire de la part de
+  // la marge SPV revenant au club (enregistrerPartClub, fiche tampon).
+  PART_CLUB
 }
 
 model Affaire {
