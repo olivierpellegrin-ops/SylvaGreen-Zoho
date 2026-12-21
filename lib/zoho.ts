@@ -33,6 +33,13 @@ const CHAMPS_DEALS = [
   "Apport_du_Client",
   "Collecte_en_pourcentage",
   "Montant_collect",
+  // Moteur SPV (21/12, brique « vérification des calculs ») : loyers réels
+  // du chiffrage — loyer mensuel CLIENT proposé, taux nominal de l'organisme
+  // ACCORDÉ (alimente le calcul du loyer bancaire), valeur résiduelle
+  // (option d'achat).
+  "Loyer_mensuel_propos",
+  "Taux_nominal_accord",
+  "Valeur_r_siduelle",
 ].join(",");
 
 export interface DealTampon {
@@ -71,6 +78,14 @@ export interface DealTampon {
   apportClientCents: number | null;
   collecteClubCents: number | null;
   collectePct: number | null;
+  // Moteur SPV (21/12) : loyer mensuel client tel que chiffré (champ CRM),
+  // loyer mensuel BANCAIRE calculé à la synchro par annuité (voir
+  // annuiteMensuelleCents) et valeur résiduelle. Null tant que l'affaire
+  // n'est pas chiffrée ; AUCUN recalcul au-delà de l'annuité bancaire
+  // (Zoho reste la source de vérité pour le loyer client et le taux).
+  loyerClientCents: number | null;
+  loyerBanqueCents: number | null;
+  vrCents: number | null;
 }
 
 interface DealBrut {
@@ -95,6 +110,9 @@ interface DealBrut {
   Apport_du_Client?: number | string | null;
   Collecte_en_pourcentage?: number | string | null;
   Montant_collect?: number | string | null;
+  Loyer_mensuel_propos?: number | string | null;
+  Taux_nominal_accord?: number | string | null;
+  Valeur_r_siduelle?: number | string | null;
 }
 
 interface PageZoho {
@@ -150,10 +168,33 @@ function aLaBaliseTampon(d: DealBrut): boolean {
   );
 }
 
+// Annuité mensuelle d'un prêt (moteur SPV, 21/12) : taux nominal
+// PROPORTIONNEL r/12, VR payée en sus du loyer (modèle de chiffrage validé
+// le 17/12 — la convention qui reproduit le loyer organisme du calibrage
+// Lesbats). Null si le capital, le taux ou la durée manquent.
+function annuiteMensuelleCents(
+  capitalCents: number | null,
+  tauxPct: number | null,
+  mois: number | null
+): number | null {
+  if (capitalCents == null || tauxPct == null || mois == null) return null;
+  if (capitalCents <= 0 || mois <= 0) return null;
+  const r = tauxPct / 100 / 12;
+  if (r <= 0) return Math.round(capitalCents / mois);
+  return Math.round(capitalCents * (r / (1 - Math.pow(1 + r, -mois))));
+}
+
 function versDealTampon(d: DealBrut): DealTampon {
   const prix = d.Prix_d_acquisition_HT;
   const montant = prix == null || prix === "" ? null : Math.round(Number(prix) * 100);
+  // Durée des loyers : la picklist officielle du CRM est en MOIS (« 60
+  // mois »), mais un chiffrage peut la saisir en ANNÉES (« 6 ans ») —
+  // le premier nombre est alors CONVERTI en mois (fix du 21/12 : le
+  // stock du jeu portait des durées 6 et 8, des années prises pour
+  // des mois).
+  const enAnnees = /\ban(s)?\b/i.test(d.Dur_e_des_loyers ?? "");
   const duree = d.Dur_e_des_loyers?.match(/(\d{1,3})/);
+  const dureeMois = duree ? Number(duree[1]) * (enAnnees ? 12 : 1) : null;
   const cents = (v: number | string | null | undefined): number | null => {
     if (v == null || v === "") return null;
     const n = Number(v);
@@ -166,6 +207,26 @@ function versDealTampon(d: DealBrut): DealTampon {
     const n = Number(m[1].replace(",", "."));
     return Number.isFinite(n) ? n : null;
   };
+  // Moteur SPV (21/12) : loyers réels du chiffrage. Le loyer BANCAIRE est
+  // CALCULÉ par annuité sur le prêt = montant financé − apport SPV (banque
+  // 70 % du montage 30/70) ; repli du prêt sur le prix HT si le financé
+  // manque. La VR et le loyer client viennent du CRM sans recalcul.
+  const loyerClientCents = cents(d.Loyer_mensuel_propos);
+  const vrCents = cents(d.Valeur_r_siduelle);
+  const tauxAccordPct = pct(d.Taux_nominal_accord);
+  const montantFinanceCents = cents(d.Montant_financer);
+  const apportSpvCents = cents(d.Montant_de_l_apport_SPV);
+  const pretBancaireCents =
+    montantFinanceCents !== null && apportSpvCents !== null
+      ? montantFinanceCents - apportSpvCents
+      : montant != null && apportSpvCents !== null
+        ? montant - apportSpvCents
+        : null;
+  const loyerBanqueCents = annuiteMensuelleCents(
+    pretBancaireCents,
+    tauxAccordPct,
+    dureeMois
+  );
   return {
     zohoDealId: String(d.id),
     name: d.Deal_Name?.trim() || "—",
@@ -178,7 +239,7 @@ function versDealTampon(d: DealBrut): DealTampon {
     etape: d.Stage?.trim() || null,
     produit: d.Type_de_produit?.trim() || null,
     amountCents: montant != null && Number.isFinite(montant) ? montant : null,
-    durationMonths: duree ? Number(duree[1]) : null,
+    durationMonths: dureeMois,
     financeur: d.Financeur_organismes?.name?.trim() || null,
     description: d.Equipement_nature_et_marque?.trim() || d.Description?.trim() || null,
     coutsSpvCents: cents(d.Co_ts_SPV),
@@ -189,6 +250,9 @@ function versDealTampon(d: DealBrut): DealTampon {
     apportClientCents: cents(d.Apport_du_Client),
     collecteClubCents: cents(d.Montant_collect),
     collectePct: pct(d.Collecte_en_pourcentage),
+    loyerClientCents,
+    loyerBanqueCents,
+    vrCents,
   };
 }
 

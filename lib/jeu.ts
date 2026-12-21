@@ -32,6 +32,12 @@ export interface PayloadJeu {
   apportClientEuros: number | null;
   collecteClubEuros: number | null;
   collectePct: number | null;
+  // Moteur SPV (21/12) : loyers réels du chiffrage et part de la marge
+  // revenant au club (partage 50/50 Lesbats, défaut 50).
+  loyerClientEuros: number | null;
+  loyerBanqueEuros: number | null;
+  vrEuros: number | null;
+  clubMarginPct: number | null;
 }
 
 // Construit le payload depuis une ligne Affaire (avec sa dernière analyse).
@@ -56,6 +62,12 @@ export function payloadJeuDe(a: {
   apportClientCents: number | null;
   collecteClubCents: number | null;
   collectePct: number | null;
+  // Moteur SPV (21/12) : loyers réels (loyer client lu au CRM, loyer
+  // bancaire calculé à la synchro par annuité, VR) et part club.
+  loyerClientCents: number | null;
+  loyerBanqueCents: number | null;
+  vrCents: number | null;
+  clubMarginPct: number | null;
   description: string | null;
   analyses: { note: number; report: unknown }[];
 }): PayloadJeu {
@@ -93,6 +105,12 @@ export function payloadJeuDe(a: {
     collecteClubEuros:
       a.collecteClubCents != null ? Math.round(a.collecteClubCents / 100) : null,
     collectePct: a.collectePct,
+    loyerClientEuros:
+      a.loyerClientCents != null ? Math.round(a.loyerClientCents / 100) : null,
+    loyerBanqueEuros:
+      a.loyerBanqueCents != null ? Math.round(a.loyerBanqueCents / 100) : null,
+    vrEuros: a.vrCents != null ? Math.round(a.vrCents / 100) : null,
+    clubMarginPct: a.clubMarginPct,
   };
 }
 
@@ -144,9 +162,14 @@ export function payloadPushJeuDe(p: PayloadJeu): Record<string, unknown> {
         ? Math.round(p.credibilityNote)
         : null,
     productType,
-    // FO-3 : l'apport du montage est la base de souscription dès
-    // qu'il est connu ; repli sur le prix HT (affaire non chiffrée).
-    targetAmountCents: apportCents ?? equipmentCents,
+    // FO-3 + D6 (21/12) : l'apport du montage est la base de souscription
+    // UNIQUEMENT en crédit-bail ; capital et prêt participatif souscrivent
+    // la LEVÉE / le PRÊT entier (repli croisé si un montant manque, une
+    // affaire non chiffrée garde le prix HT comme avant).
+    targetAmountCents:
+      productType === "CREDIT_BAIL"
+        ? apportCents ?? equipmentCents
+        : equipmentCents ?? apportCents,
     durationMonths:
       p.dureeMois !== null && p.dureeMois >= 12 && p.dureeMois <= 360
         ? p.dureeMois
@@ -179,6 +202,32 @@ export function payloadPushJeuDe(p: PayloadJeu): Record<string, unknown> {
     // section « Apport à souscrire » (montant financé = équipement +
     // frais de montage refacturés).
     equipmentAmountCents: equipmentCents,
+    // Moteur SPV (21/12) : loyers réels du montage + part de la marge
+    // revenant au club (défaut 50, partage 50/50 Lesbats). Transportés
+    // dès maintenant ; le jeu ignore ces clés tant que son contrat G1
+    // n'est pas étendu (jeu v3.16.0, brique « moteur SPV » lot 2).
+    loyerClientCents:
+      p.loyerClientEuros !== null &&
+        p.loyerClientEuros > 0 &&
+        p.loyerClientEuros * 100 <= 10_000_000_000
+        ? p.loyerClientEuros * 100
+        : null,
+    loyerBanqueCents:
+      p.loyerBanqueEuros !== null &&
+        p.loyerBanqueEuros > 0 &&
+        p.loyerBanqueEuros * 100 <= 10_000_000_000
+        ? p.loyerBanqueEuros * 100
+        : null,
+    vrCents:
+      p.vrEuros !== null &&
+        p.vrEuros >= 0 &&
+        p.vrEuros * 100 <= 10_000_000_000
+        ? p.vrEuros * 100
+        : null,
+    clubMarginPct:
+      p.clubMarginPct !== null && p.clubMarginPct >= 0 && p.clubMarginPct <= 100
+        ? p.clubMarginPct
+        : null,
   };
 }
 

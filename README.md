@@ -457,3 +457,30 @@ message « base du jeu non joignable », le reste du BO fonctionne.
   ⚠ Après `git pull` : `npm run db:push` requis (nouvelle valeur d'énum AuditAction : CRITERES).
 - A7 : OBSOLÈTE — le dataset démo (Lesbats, BGI, Gonnachon) a été remplacé par les données
   réelles : LES-001 et BGI-001 sont des affaires Zoho réelles, Gonnachon supprimée du seed.
+- **MOTEUR SPV — LOT 1 « CONTRAT LOYERS » FAIT (21/12, v0.16.0, brique « vérification des
+  calculs »)** : le jeu étant un modèle equity (loyers bruts versés au joueur, aucune
+  banque), le passage au modèle métier réel V3 exige que le CONTRAT BO→jeu transporte les
+  LOYERS du montage. La synchro lit 3 champs de plus du layout Deals Refinancement
+  (`Loyer_mensuel_propos`, `Taux_nominal_accord`, `Valeur_r_siduelle`) : loyer client
+  factuel + VR ; le LOYER BANCAIRE est CALCULÉ à la synchro par annuité (taux nominal
+  proportionnel r/12, VR payée en sus) sur le prêt = montant financé − apport SPV
+  (repli prix HT si le financé manque) — colonnes Affaire `loyerClientCents` /
+  `loyerBanqueCents` / `vrCents` / `clubMarginPct` (part de la marge revenant au club,
+  override par affaire, NON lue au CRM : null = 50 au transport, partage 50/50 Lesbats).
+  Deux CORRECTIFS de recensement (captures psql du 21/12) : (1) le re-basing
+  `targetAmountCents = apport` s'applique UNIQUEMENT aux CRÉDIT-BAIL — capital et prêt
+  participatif souscrivent la LEVÉE / le PRÊT entier (D6 : CB seul ; les copies Corrèze
+  BGI/MAL/GAU étaient souscrites sur l'« apport ») ; (2) `Dur_e_des_loyers` saisie en
+  ANNÉES (« 6 ans ») est CONVERTIE en mois (le stock du jeu portait des durées 6 et 8,
+  des années prises pour des mois). Le payload gagne `loyerClientCents`,
+  `loyerBanqueCents`, `vrCents`, `clubMarginPct` ; `recalerMontageSpv` écrit en plus les
+  4 clés sur les ReadyDeal du jeu (base corrigée par type au passage) ;
+  `prisma/jeu.prisma` suit (4 colonnes ReadyDeal + Deal, en avance sur la brique jeu
+  v3.16.0). ⚠ Après `git pull` : `npm install` (double `prisma generate` — les colonnes
+  du client jeu) + `npm run db:push` (4 colonnes additives Affaire, base BO) puis
+  `npm run dev`. Le RECALAGE ne réussira qu'après la migration du JEU (jeu v3.16.0 :
+  `git pull` + `npm run db:push` côté jeu D'ABORD, sinon message explicite « base du
+  jeu à migrer »). Ensuite : Synchroniser le tampon (charge les loyers du CRM), Envoyer
+  au jeu les nouvelles affaires, Recaler les affaires déjà poussées (base = apport au
+  centime pour les CB, base = levée pour capital/PP, + loyers), puis re-simuler dans un
+  club (retirer les anciennes copies au préalable ou réinitialiser la session).
