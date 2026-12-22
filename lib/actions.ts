@@ -469,6 +469,7 @@ export async function envoyerAuJeu(): Promise<void> {
   let rattrapees = 0;
   let poussees = 0;
   let dejaConnues = 0;
+  let recreees = 0;
   let totales = 0;
   const erreurs: string[] = [];
   try {
@@ -481,12 +482,36 @@ export async function envoyerAuJeu(): Promise<void> {
       },
     });
     totales = selection.length;
+
+    // Fix 22/12 (retour Olivier, restauration incomplète : après
+    // suppression du stock du jeu, l'affaire recréée revenait sans
+    // apport ni durée en mois) : une affaire ENVOYÉE absente du stock
+    // est RECréée par ce push — elle repart alors du payload COURANT
+    // (montage SPV complet : apport, durée en mois, loyers), pas du
+    // snapshot historique d'avant FO-3. Lecture du stock réel avant
+    // la boucle (même client base que la console des clubs) ; base
+    // du jeu injoignable : comportement antérieur conservé
+    // (payload historique).
+    let auStock: Set<string> | null = null;
+    try {
+      const stock = await prismaJeu().readyDeal.findMany({
+        select: { zohoDealId: true },
+      });
+      auStock = new Set(stock.map((s) => s.zohoDealId));
+    } catch {
+      auStock = null;
+    }
+
     for (const a of selection) {
+      const absente = auStock !== null && !auStock.has(a.zohoDealId);
       // Payload de référence : le journal HISTORIQUE quand il existe
-      // (jamais réécrit), le payload courant pour une nouvelle affaire.
-      const payload: PayloadJeu = a.push
-        ? (a.push.payload as unknown as PayloadJeu)
-        : payloadJeuDe(a);
+      // (jamais réécrit), le payload courant pour une nouvelle affaire
+      // — et, depuis le fix 22/12, pour une affaire absente du stock
+      // (recréation avec les données du jour).
+      const payload: PayloadJeu =
+        a.push && !absente
+          ? (a.push.payload as unknown as PayloadJeu)
+          : payloadJeuDe(a);
 
       let reponse: { status?: string; error?: string } = {};
       try {
@@ -525,8 +550,23 @@ export async function envoyerAuJeu(): Promise<void> {
       }
 
       if (a.push) {
-        // Déjà journalisée localement : état aligné, rien de plus.
-        rattrapees++;
+        if (absente) {
+          // Fix 22/12 : recréation avec le payload courant — le
+          // journal est rafraîchi pour refléter ce que le jeu détient
+          // désormais (il reste la mémoire du DERNIER payload reçu,
+          // l'historique antérieur vit dans l'auditLog).
+          await prisma.gamePushLog.update({
+            where: { id: a.push.id },
+            data: {
+              payload: JSON.parse(JSON.stringify(payload)),
+              pushedAt: new Date(),
+            },
+          });
+          recreees++;
+        } else {
+          // Déjà journalisée localement : état aligné, rien de plus.
+          rattrapees++;
+        }
       } else {
         await prisma.gamePushLog.create({
           data: {
@@ -543,12 +583,21 @@ export async function envoyerAuJeu(): Promise<void> {
         });
       }
     }
-    meta = { totales, envoyees, rattrapees, poussees, dejaConnues, erreurs };
+    meta = {
+      totales,
+      envoyees,
+      rattrapees,
+      recreees,
+      poussees,
+      dejaConnues,
+      erreurs,
+    };
   } catch (e) {
     meta = {
       totales,
       envoyees,
       rattrapees,
+      recreees,
       poussees,
       dejaConnues,
       erreurs,
@@ -935,10 +984,32 @@ export async function archiverAffaire(formData: FormData): Promise<void> {
     const affaire = await prisma.affaire.findUnique({ where: { id: affaireId } });
     if (!affaire) throw new Error("Affaire introuvable — rafraîchir la page puis réessayer.");
     if (!raison) throw new Error("Motif d'archivage obligatoire : indiquer la raison.");
+    // Fix 22/12 (retour Olivier, LES-001 supprimée du stock du jeu
+    // restait « non archivable ») : ENVOYEE est une MÉMOIRE d'envoi,
+    // pas une présence réelle. Une affaire envoyée mais ABSENTE du
+    // stock du jeu (supprimée côté jeu) redevient archivable — une
+    // fois ARCHIVEE, elle n'est plus jamais re-poussée (l'envoi ne
+    // lit que SELECTIONNEE/ENVOYEE). Encore au stock du jeu :
+    // refus (retirez-la d'abord côté jeu, Animation → Affaires).
+    // Base du jeu injoignable : refus prudent, présence invérifiable.
     if (affaire.status === "ENVOYEE") {
-      throw new Error(
-        "Une affaire envoyée au jeu ne peut pas être archivée : elle reste au jeu."
-      );
+      let auJeu: boolean | null = null;
+      try {
+        const ready = await prismaJeu().readyDeal.findUnique({
+          where: { zohoDealId: affaire.zohoDealId },
+          select: { id: true },
+        });
+        auJeu = ready !== null;
+      } catch {
+        auJeu = null;
+      }
+      if (auJeu !== false) {
+        throw new Error(
+          auJeu === null
+            ? "Base du jeu injoignable : présence au stock du jeu invérifiable, archivage refusé — relancez le jeu puis réessayez."
+            : "Affaire encore présente au stock du jeu : retirez-la du stock côté jeu (Animation → Affaires) avant de l'archiver ici.",
+        );
+      }
     }
     if (affaire.status === "ARCHIVEE") throw new Error("Affaire déjà archivée.");
     await prisma.affaire.update({
