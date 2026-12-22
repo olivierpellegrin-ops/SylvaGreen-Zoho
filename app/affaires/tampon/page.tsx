@@ -6,6 +6,7 @@ import BoHeader from "@/components/bo/BoHeader";
 import FicheDialog from "@/components/bo/FicheDialog";
 import SyncButton from "@/components/bo/SyncButton";
 import { derniereSynchro, listAffaires } from "@/lib/data";
+import { prismaJeu } from "@/lib/dbJeu";
 
 // BOA-2 : Liste 1 « Tampon Zoho ».
 export default async function TamponPage() {
@@ -14,6 +15,20 @@ export default async function TamponPage() {
 
   const affaires = await listAffaires();
   const synchro = await derniereSynchro();
+
+  // Fix 22/12 : présence réelle au stock du jeu (même lecture que la
+  // page Envoi) — une ENVOYEE ABSENTE du stock redevient archivable
+  // dans la fiche. Base du jeu injoignable : null, refus prudent
+  // aligné sur le serveur.
+  let auStock: Set<string | null> | null = null;
+  try {
+    const stock = await prismaJeu().readyDeal.findMany({
+      select: { zohoDealId: true },
+    });
+    auStock = new Set(stock.map((s) => s.zohoDealId));
+  } catch {
+    auStock = null;
+  }
 
   return (
     <>
@@ -81,7 +96,10 @@ export default async function TamponPage() {
                   </td>
                   <td>{a.note !== null ? <span className="note">{a.note}</span> : "—"}</td>
                   <td>
-                    <FicheDialog affaire={a} />
+                    <FicheDialog
+                      affaire={a}
+                      presenteAuJeu={auStock === null ? null : auStock.has(a.zohoDealId)}
+                    />
                   </td>
                 </tr>
               ))}

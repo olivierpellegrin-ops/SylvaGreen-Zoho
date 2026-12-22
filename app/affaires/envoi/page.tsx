@@ -5,6 +5,7 @@ import AffairesTabs from "@/components/bo/AffairesTabs";
 import BoHeader from "@/components/bo/BoHeader";
 import { selectionPourEnvoi } from "@/lib/jeu";
 import { prisma } from "@/lib/db";
+import { prismaJeu } from "@/lib/dbJeu";
 import { BALISE_JOUEURS, BALISE_ANIMATEURS, type PayloadJoueur, type PayloadAnimateur } from "@/lib/zoho";
 import { envoyerAuJeu, envoyerJoueursAuJeu, envoyerAnimateursAuJeu, recalerMontageSpv } from "@/lib/actions";
 
@@ -17,6 +18,12 @@ import { envoyerAuJeu, envoyerJoueursAuJeu, envoyerAnimateursAuJeu, recalerMonta
 // Brique C9 (spec v3.1 §4-ter) : le triple envoi est COMPLET — le bouton
 // « Envoyer les animateurs au jeu » alimente le tampon AnimateurPotentiel
 // (balise « Animateur Club », même mécanique idempotente).
+// Fix 22/12 (retour Olivier, cycle suppression → renvoi) : la page lit
+// le STOCK RÉEL du jeu et affiche la présence de chaque affaire —
+// « présente » ou « absente » (recréée au prochain envoi). Le bouton
+// unique devient une synchronisation explicite : « Envoyer X · recréer
+// Y ». Arbitrage Olivier : pas de suppression définitive, tout retrait
+// du stock reste réversible par un clic.
 export default async function EnvoiPage() {
   const session = await auth();
   if (!session) redirect("/login");
@@ -28,6 +35,30 @@ export default async function EnvoiPage() {
   const recalables = lignes.filter(
     (l) => l.envoyee && l.payload.apportSpvEuros !== null,
   );
+
+  // Fix 22/12 : lecture du stock réel du jeu (même client base que la
+  // console des clubs). Une ENVOYÉE absente du stock (supprimée côté
+  // jeu) sera RE-CRÉÉE au prochain envoi : le jeu ignore les
+  // zohoDealId présents, crée les absents (idempotence R5). Base du
+  // jeu injoignable : présence « inconnue », la page reste lisible.
+  let auStock: Set<string | null> | null = null;
+  try {
+    const stock = await prismaJeu().readyDeal.findMany({
+      select: { zohoDealId: true },
+    });
+    auStock = new Set(stock.map((s) => s.zohoDealId));
+  } catch {
+    auStock = null;
+  }
+  const absentes =
+    auStock !== null
+      ? lignes.filter((l) => l.envoyee && !auStock.has(l.zohoDealId))
+      : [];
+
+  // Libellé du bouton unique de synchronisation.
+  const partiesBouton: string[] = [];
+  if (pretes.length > 0) partiesBouton.push(`Envoyer ${pretes.length}`);
+  if (absentes.length > 0) partiesBouton.push(`recréer ${absentes.length}`);
 
   // Journal du flux n°2 : dernier payload envoyé par contact (JoueurPushLog).
   const joueursPousses = await prisma.joueurPushLog.findMany({
@@ -51,6 +82,20 @@ export default async function EnvoiPage() {
           Envoyer au jeu{" "}
           <small>contrat GamePushLog — idempotent par zohoDealId</small>
         </h1>
+        <p className="muted small" style={{ margin: "0 0 10px" }}>
+          R-AFF (22/12) : l&apos;envoi alimente le STOCK NATIONAL du jeu —
+          les affaires n&apos;apparaissent aux clubs qu&apos;une fois
+          affectées par l&apos;administrateur (onglet Clubs → Console
+          des clubs) ; l&apos;animateur ne voit et ne simule que les
+          affaires affectées à son club.
+        </p>
+        <p className="muted small" style={{ margin: "0 0 10px" }}>
+          Cycle suppression → renvoi (fix 22/12) : une affaire supprimée du
+          stock du jeu s&apos;affiche « absente » ci-dessous et est recréée
+          au prochain envoi ; elle revient au stock au statut « à
+          compléter », recalibrez-la (type, montant, durée, note) avant de
+          l&apos;affecter à un club.
+        </p>
         <div className="card">
           <h2>Charges utiles à envoyer</h2>
           <table>
@@ -64,6 +109,7 @@ export default async function EnvoiPage() {
                 <th>credibilityNote</th>
                 <th>financeur</th>
                 <th>Statut</th>
+                <th>Stock du jeu</th>
               </tr>
             </thead>
             <tbody>
@@ -85,6 +131,17 @@ export default async function EnvoiPage() {
                       {l.envoyee ? "Envoyée" : "Prête"}
                     </span>
                   </td>
+                  <td>
+                    {!l.envoyee ? (
+                      <span className="badge b-mid">à envoyer</span>
+                    ) : auStock === null ? (
+                      <span className="badge b-mid">inconnue</span>
+                    ) : auStock.has(l.zohoDealId) ? (
+                      <span className="badge b-ok">présente</span>
+                    ) : (
+                      <span className="badge b-bad">absente</span>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -93,9 +150,9 @@ export default async function EnvoiPage() {
             {lignes.length > 0 ? (
               <form action={envoyerAuJeu}>
                 <button className="btn gold">
-                  {pretes.length > 0
-                    ? `▶ Envoyer ${pretes.length} affaire(s) au jeu`
-                    : `▶ Rattraper ${lignes.length} envoi(s) vers le jeu`}
+                  {partiesBouton.length > 0
+                    ? `▶ ${partiesBouton.join(" · ")} affaire(s) au jeu`
+                    : "▶ Stock du jeu à jour"}
                 </button>
               </form>
             ) : (
@@ -105,7 +162,9 @@ export default async function EnvoiPage() {
             )}
             <span className="pill">
               Chaque payload est POUSSÉ au stock du jeu (POST /api/game-push, secret partagé) ;
-              une affaire déjà connue du jeu est ignorée (idempotence zohoDealId).
+              une affaire déjà présente au stock est ignorée (idempotence zohoDealId),
+              une affaire absente (supprimée du jeu) est recréée — le bouton
+              synchronise le stock complet à chaque clic.
             </span>
           </div>
           {recalables.length > 0 ? (

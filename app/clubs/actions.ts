@@ -143,7 +143,10 @@ export async function affecterAffaire(formData: FormData): Promise<void> {
 // session : une affaire consommée ne se retire plus (l'historique
 // des parties est intangible, spec §5 — l'affectation, elle, peut
 // disparaître quand la session a copié depuis le stock, jamais
-// l'inverse).
+// l'inverse). Fix 22/12 (retour Olivier : overlay Runtime Error en
+// dev au retrait d'une affaire consommée) : la garde reste, mais le
+// refus se rend en bandeau ?erreur=consommee (pattern du fix 15/12
+// de creerSession) au lieu d'un throw brut.
 export async function retirerAffectation(formData: FormData): Promise<void> {
   await administrateur();
   const affectationId = String(formData.get("affectationId") ?? "");
@@ -169,9 +172,16 @@ export async function retirerAffectation(formData: FormData): Promise<void> {
     select: { id: true },
   });
   if (consommee) {
-    throw new Error(
-      "Affaire consommée par une session du club : le retrait est fermé (historique des parties intangible).",
-    );
+    // « retour » vient d'un champ caché du formulaire appelant
+    // (console, fiche club, fiche département) ; la fiche club sert
+    // de repli. Le retrait reste refusé : l'historique des parties
+    // est intangible, seul l'affichage change (bandeau, pas crash).
+    const retour = String(formData.get("retour") ?? "").trim();
+    const base =
+      retour.startsWith("/clubs") && !retour.includes("//")
+        ? retour
+        : `/clubs/club/${affectation.clubId}`;
+    redirect(`${base}${base.includes("?") ? "&" : "?"}erreur=consommee`);
   }
 
   await jeu.clubAffaire.delete({ where: { id: affectationId } });

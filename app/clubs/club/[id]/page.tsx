@@ -5,6 +5,7 @@ import { auth } from "@/lib/auth";
 import { prismaJeu } from "@/lib/dbJeu";
 import BoHeader from "@/components/bo/BoHeader";
 import ClubsTabs from "@/components/bo/ClubsTabs";
+import BandeauErreurEpemere from "@/components/bo/BandeauErreurEpemere";
 import { departementParCode, porteeEntre } from "@/lib/departements";
 import {
   affecterAffaire,
@@ -47,6 +48,11 @@ const ERREURS_SESSION_BO: Record<string, string> = {
     "Impossible de générer un code d'invitation unique : réessayez.",
   "calibrage-invalide":
     "Calibrage invalide : aucune affaire copiable (vérifiez montants et durées côté stock), la session n'a pas été créée.",
+  // Fix 22/12 : retrait refusé d'une affaire consommée par une session
+  // du club (garde C4 de retirerAffectation) — même bandeau, message
+  // explicite au lieu du crash.
+  consommee:
+    "Affaire consommée par une session du club : le retrait est fermé (l'historique des parties est intangible).",
 };
 
 // Tri des affaires affectées : portée (LOCALE < VOISINAGE <
@@ -209,7 +215,7 @@ export default async function FicheClubPage({
             {club.nom} <small>fiche club CLB-3 · pilotage administrateur</small>
           </h1>
           {erreurSession ? (
-            <div className="clb-erreur">{erreurSession}</div>
+            <BandeauErreurEpemere message={erreurSession} />
           ) : null}
 
           <div className="clb3-kpis">
@@ -409,6 +415,11 @@ export default async function FicheClubPage({
                       )}
                       <form action={retirerAffectation}>
                         <input type="hidden" name="affectationId" value={x.id} />
+                        <input
+                          type="hidden"
+                          name="retour"
+                          value={`/clubs/club/${club.id}`}
+                        />
                         <button className="clb-btn-min retirer" type="submit">
                           Retirer
                         </button>

@@ -5,6 +5,7 @@ import { auth } from "@/lib/auth";
 import { prismaJeu } from "@/lib/dbJeu";
 import BoHeader from "@/components/bo/BoHeader";
 import ClubsTabs from "@/components/bo/ClubsTabs";
+import BandeauErreurEpemere from "@/components/bo/BandeauErreurEpemere";
 import { departementParCode, voisinsDe } from "@/lib/departements";
 import {
   affecterAffaire,
@@ -54,14 +55,23 @@ function PillStatut({ statut }: { statut: string }) {
 
 export default async function FicheDeptPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ code: string }>;
+  searchParams: Promise<{ erreur?: string }>;
 }) {
   const session = await auth();
   if (!session) redirect("/login");
   const who = session.user?.name ?? "Administrateur";
 
   const { code } = await params;
+  // Fix 22/12 : bandeau ?erreur=consommee quand retirerAffectation
+  // refuse le retrait d'une affaire consommée (garde C4).
+  const sp = await searchParams;
+  const erreurRetrait =
+    typeof sp.erreur === "string" && sp.erreur === "consommee"
+      ? "Affaire consommée par une session du club : le retrait est fermé (l'historique des parties est intangible)."
+      : null;
   const dept = departementParCode(code);
   if (!dept) notFound();
 
@@ -157,6 +167,9 @@ export default async function FicheDeptPage({
             {dept.code} — {dept.nom}{" "}
             <small>fiche département CLB-2 · {dept.region}</small>
           </h1>
+          {erreurRetrait ? (
+            <BandeauErreurEpemere message={erreurRetrait} />
+          ) : null}
 
           <div className="clb2-grid">
             {/* ----- Volet Clubs ----- */}
@@ -273,6 +286,11 @@ export default async function FicheDeptPage({
                               <PillPortee portee={x.portee} />
                               <form action={retirerAffectation}>
                                 <input type="hidden" name="affectationId" value={x.id} />
+                                <input
+                                  type="hidden"
+                                  name="retour"
+                                  value={`/clubs/dept/${code}`}
+                                />
                                 <button className="clb-btn-min retirer" type="submit">
                                   Retirer
                                 </button>
@@ -317,6 +335,11 @@ export default async function FicheDeptPage({
                       <PillPortee portee={x.portee} />
                       <form action={retirerAffectation}>
                         <input type="hidden" name="affectationId" value={x.id} />
+                        <input
+                          type="hidden"
+                          name="retour"
+                          value={`/clubs/dept/${code}`}
+                        />
                         <button className="clb-btn-min retirer" type="submit">
                           Retirer
                         </button>

@@ -12,10 +12,20 @@ import {
 // réaccéder au back-office), dialog natif HTML comme en maquette.
 // Brique A6 : « Sélectionner pour simulation » et « Archiver (motif requis) »
 // sont de VRAIES actions serveur (selectionnerAffaire / archiverAffaire) ;
-// l'archivage exige un motif, une ENVOYEE n'est jamais archivable.
-export default function FicheDialog({ affaire }: { affaire: AffaireView }) {
+// l'archivage exige un motif. Fix 22/12 : une ENVOYEE est archivable si
+// et seulement si elle est ABSENTE du stock du jeu (présence réelle lue
+// par la page, null = base du jeu injoignable = refus prudent aligné
+// sur le serveur).
+export default function FicheDialog({
+  affaire,
+  presenteAuJeu,
+}: {
+  affaire: AffaireView;
+  presenteAuJeu: boolean | null;
+}) {
   const dlg = useRef<HTMLDialogElement>(null);
   const [archivage, setArchivage] = useState(false);
+  const archivable = affaire.etat !== "ENVOYEE" || presenteAuJeu === false;
   return (
     <>
       <button className="btn tiny ghost" onClick={() => dlg.current?.showModal()}>
@@ -207,18 +217,21 @@ export default function FicheDialog({ affaire }: { affaire: AffaireView }) {
                 Sélectionner pour simulation
               </button>
             </form>
-            {affaire.etat === "ENVOYEE" ? (
-              <span className="pill">Envoyée au jeu : non archivable</span>
-            ) : (
+            {archivable ? (
               <button className="btn ghost" onClick={() => setArchivage((v) => !v)}>
                 Archiver (motif requis)
               </button>
+            ) : (
+              <span className="pill">
+                Envoyée au jeu : non archivable
+                {presenteAuJeu === true ? " (encore au stock du jeu)" : ""}
+              </span>
             )}
             <button className="btn ghost" onClick={() => dlg.current?.close()}>
               Fermer
             </button>
           </div>
-          {archivage && affaire.etat !== "ENVOYEE" && (
+          {archivage && archivable && (
             <form
               action={archiverAffaire}
               style={{ display: "flex", gap: 10, marginTop: 10, flexWrap: "wrap" }}

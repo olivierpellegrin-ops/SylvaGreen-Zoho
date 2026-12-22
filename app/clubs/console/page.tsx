@@ -11,6 +11,7 @@ import {
 import BoHeader from "@/components/bo/BoHeader";
 import ClubsTabs from "@/components/bo/ClubsTabs";
 import JoueursKpis from "@/components/bo/JoueursKpis";
+import BandeauErreurEpemere from "@/components/bo/BandeauErreurEpemere";
 import { affecterAffaire, retirerAffectation } from "@/app/clubs/actions";
 import {
   annulerInvitation,
@@ -59,10 +60,23 @@ function euros(cents: number): string {
   });
 }
 
-export default async function ConsolePage() {
+// Fix 22/12 (retour Olivier : crash au retrait d'une affaire
+// consommée) : bandeau ?erreur=consommee quand retirerAffectation
+// refuse le retrait (garde C4), même pattern que le fix 15/12 de la
+// fiche club.
+export default async function ConsolePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ erreur?: string }>;
+}) {
   const session = await auth();
   if (!session) redirect("/login");
   const who = session.user?.name ?? "Administrateur";
+  const sp = await searchParams;
+  const erreurRetrait =
+    typeof sp.erreur === "string" && sp.erreur === "consommee"
+      ? "Affaire consommée par une session du club : le retrait est fermé (l'historique des parties est intangible)."
+      : null;
 
   try {
     const jeu = prismaJeu();
@@ -90,6 +104,21 @@ export default async function ConsolePage() {
         select: { email: true },
       }),
     ]);
+
+    // R-AFF (22/12, arbitrage Olivier) : mutualisation visible —
+    // le pool d'affectation affiche combien de clubs portent déjà
+    // chaque affaire du stock (une même affaire peut vivre dans
+    // plusieurs clubs : une affectation par club, la case « fédérée »
+    // restant réservée aux NATIONALE confirmées, R-CLB-9).
+    const nbClubsParAffaire = new Map<string, number>();
+    for (const club of clubs) {
+      for (const a of club.affectations) {
+        nbClubsParAffaire.set(
+          a.affaireId,
+          (nbClubsParAffaire.get(a.affaireId) ?? 0) + 1
+        );
+      }
+    }
 
     // Fedbox (R-CLB-9, posée en C7) : affaires marquées FÉDÉRÉES à
     // l'affectation — une NATIONALE confirmée proposée dans plusieurs
@@ -160,6 +189,9 @@ export default async function ConsolePage() {
               écran CLB-6 — affectations, membres et invitations, club par club
             </small>
           </h1>
+          {erreurRetrait ? (
+            <BandeauErreurEpemere message={erreurRetrait} />
+          ) : null}
 
           <JoueursKpis
             tampon={joueurs.length}
@@ -249,6 +281,7 @@ export default async function ConsolePage() {
                               <PillPortee portee={a.portee} />
                               <form action={retirerAffectation}>
                                 <input type="hidden" name="affectationId" value={a.id} />
+                                <input type="hidden" name="retour" value="/clubs/console" />
                                 <button className="clb-btn-min retirer" type="submit">
                                   Retirer
                                 </button>
@@ -265,15 +298,21 @@ export default async function ConsolePage() {
                         <form action={affecterAffaire} className="clb-frow-act">
                           <input type="hidden" name="clubId" value={club.id} />
                           <select name="affaireId" className="clb-field-large">
-                            {pool.map(({ a, portee }) => (
-                              <option key={a.id} value={a.id}>
-                                {a.name} —{" "}
-                                {a.departement
-                                  ? `${departementParCode(a.departement)?.nom ?? a.departement} (${a.departement})`
-                                  : "sans dept"}{" "}
-                                ({portee})
-                              </option>
-                            ))}
+                            {pool.map(({ a, portee }) => {
+                              const nb = nbClubsParAffaire.get(a.id) ?? 0;
+                              return (
+                                <option key={a.id} value={a.id}>
+                                  {a.name} —{" "}
+                                  {a.departement
+                                    ? `${departementParCode(a.departement)?.nom ?? a.departement} (${a.departement})`
+                                    : "sans dept"}{" "}
+                                  ({portee})
+                                  {nb > 0
+                                    ? ` · déjà affectée à ${nb} club${nb > 1 ? "s" : ""}`
+                                    : ""}
+                                </option>
+                              );
+                            })}
                           </select>
                           <span className="clb-fedcase">
                             <input
