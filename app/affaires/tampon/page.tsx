@@ -20,7 +20,7 @@ export default async function TamponPage() {
   // page Envoi) — une ENVOYEE ABSENTE du stock redevient archivable
   // dans la fiche. Base du jeu injoignable : null, refus prudent
   // aligné sur le serveur.
-  let auStock: Set<string> | null = null;
+  let auStock: Set<string | null> | null = null;
   try {
     const stock = await prismaJeu().readyDeal.findMany({
       select: { zohoDealId: true },

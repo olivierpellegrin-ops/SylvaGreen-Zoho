@@ -41,7 +41,7 @@ export default async function EnvoiPage() {
   // jeu) sera RE-CRÉÉE au prochain envoi : le jeu ignore les
   // zohoDealId présents, crée les absents (idempotence R5). Base du
   // jeu injoignable : présence « inconnue », la page reste lisible.
-  let auStock: Set<string> | null = null;
+  let auStock: Set<string | null> | null = null;
   try {
     const stock = await prismaJeu().readyDeal.findMany({
       select: { zohoDealId: true },

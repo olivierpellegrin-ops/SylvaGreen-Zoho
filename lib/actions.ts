@@ -492,7 +492,7 @@ export async function envoyerAuJeu(): Promise<void> {
     // la boucle (même client base que la console des clubs) ; base
     // du jeu injoignable : comportement antérieur conservé
     // (payload historique).
-    let auStock: Set<string> | null = null;
+    let auStock: Set<string | null> | null = null;
     try {
       const stock = await prismaJeu().readyDeal.findMany({
         select: { zohoDealId: true },
