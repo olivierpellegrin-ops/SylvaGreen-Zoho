@@ -1025,10 +1025,15 @@ dialog::backdrop {
   display: flex;
   gap: 6px;
   align-items: center;
+  /* R-AFF (22/12) : le bouton « + Affecter » ne doit jamais être
+     rogné — la rangée passe à la ligne plutôt que de comprimer le
+     bouton (constat Olivier : « + affec... » illisible en console). */
+  flex-wrap: wrap;
 }
 
 .clb-btn-min {
   display: inline-block;
+  flex: 0 0 auto;
   font-size: 11.5px;
   padding: 4px 10px;
   border-radius: 7px;
