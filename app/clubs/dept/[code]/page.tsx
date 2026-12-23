@@ -7,6 +7,7 @@ import BoHeader from "@/components/bo/BoHeader";
 import ClubsTabs from "@/components/bo/ClubsTabs";
 import BandeauErreurEpemere from "@/components/bo/BandeauErreurEpemere";
 import { departementParCode, voisinsDe } from "@/lib/departements";
+import { HORIZONS } from "@/lib/horizons";
 import {
   affecterAffaire,
   creerClub,
@@ -217,9 +218,11 @@ export default async function FicheDeptPage({
                 <div className="field clb-field-mini">
                   <label htmlFor={`horizon-${code}`}>Année visée</label>
                   <select id={`horizon-${code}`} name="horizonAnnee" defaultValue="2027">
-                    <option value="2026">2026</option>
-                    <option value="2027">2027</option>
-                    <option value="2028">2028</option>
+                    {HORIZONS.map((annee) => (
+                      <option key={annee} value={String(annee)}>
+                        {annee}
+                      </option>
+                    ))}
                   </select>
                 </div>
                 <button className="btn solid" type="submit">

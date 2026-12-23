@@ -500,3 +500,19 @@ message « base du jeu non joignable », le reste du BO fonctionne.
   effet au prochain jalon validé. ⚠ Migration additive : `PART_CLUB` dans
   l'enum `AuditAction` — `npm run db:push` côté BO (déjà appliqué en
   recette le 21/12) puis `npm run dev`.
+- **HORIZON FIGÉ 2026 → 2036 FAIT (23/12, v0.19.0, arbitrage d'Olivier)** : le
+  segment Horizon de la carte CLB-1 (« Aujourd'hui fin 2026 | Fin 2027 »,
+  2 positions) devient une liste FIGÉE d'années 2026 → 2036 (11 boutons,
+  `lib/horizons.ts` : `HORIZONS`, `HORIZON_MIN/MAX`, `borneHorizon`). Chaque
+  année montre tous les clubs dont l'année visée est ≤ l'année choisie (les
+  ARCHIVÉS restent masqués), la valeur par défaut est l'année en cours : la
+  carte conserve ainsi l'historique de la progression des clubs d'année en
+  année, argument marketing d'une gestion du fonds propre. Les formulaires
+  création (dept) et édition (fiche club) énumèrent la même liste via
+  `HORIZONS.map` (défauts 2027 inchangés), les gardes serveur
+  `creerClub`/`modifierClub` passent de 2026-2035 à
+  `HORIZON_MIN`-`HORIZON_MAX` avec message « entre 2026 et 2036 », et le
+  segment à 11 boutons est resserré (`.clb-seg-annees`, globals.css). KPI
+  « clubs prospects » et panneau latéral affichent l'année choisie. AUCUNE
+  migration Prisma, aucune dépendance, aucun changement de schéma
+  (`horizonAnnee` déjà Int côté jeu) : `git pull` puis `npm run dev`.
