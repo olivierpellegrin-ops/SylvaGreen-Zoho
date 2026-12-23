@@ -7,6 +7,7 @@ import BoHeader from "@/components/bo/BoHeader";
 import ClubsTabs from "@/components/bo/ClubsTabs";
 import BandeauErreurEpemere from "@/components/bo/BandeauErreurEpemere";
 import { departementParCode, porteeEntre } from "@/lib/departements";
+import { HORIZONS } from "@/lib/horizons";
 import {
   affecterAffaire,
   creerSession,
@@ -353,10 +354,11 @@ export default async function FicheClubPage({
                     name="horizonAnnee"
                     defaultValue={String(club.horizonAnnee ?? 2027)}
                   >
-                    <option value="2026">2026</option>
-                    <option value="2027">2027</option>
-                    <option value="2028">2028</option>
-                    <option value="2029">2029</option>
+                    {HORIZONS.map((annee) => (
+                      <option key={annee} value={String(annee)}>
+                        {annee}
+                      </option>
+                    ))}
                   </select>
                 </div>
                 <div className="field clb-field-mini">

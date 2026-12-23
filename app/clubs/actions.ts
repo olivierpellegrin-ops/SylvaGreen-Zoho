@@ -8,6 +8,7 @@ import { auth } from "@/lib/auth";
 import { prismaJeu } from "@/lib/dbJeu";
 import { departementParCode, porteeEntre, regionDe } from "@/lib/departements";
 import { buildStandardSchedule, standardPartCents } from "@/lib/engine/schedule";
+import { HORIZON_MAX, HORIZON_MIN } from "@/lib/horizons";
 
 // Brique C3 (chantier « Clubs investisseurs », spec v3.1 §7/§8) —
 // actions d'affectation d'affaires et de pilotage des clubs, dans le
@@ -61,8 +62,8 @@ export async function creerClub(formData: FormData): Promise<void> {
   if (nom.length < 3) {
     throw new Error("Le nom du club doit faire au moins 3 caractères.");
   }
-  if (!Number.isInteger(horizon) || horizon < 2026 || horizon > 2035) {
-    throw new Error("Horizon invalide (année visée entre 2026 et 2035).");
+  if (!Number.isInteger(horizon) || horizon < HORIZON_MIN || horizon > HORIZON_MAX) {
+    throw new Error("Horizon invalide (année visée entre 2026 et 2036).");
   }
 
   const jeu = prismaJeu();
@@ -206,8 +207,8 @@ export async function modifierClub(formData: FormData): Promise<void> {
   if (!["PROSPECT", "ANIME", "ARCHIVE"].includes(statut)) {
     throw new Error("Statut de club invalide.");
   }
-  if (!Number.isInteger(horizon) || horizon < 2026 || horizon > 2035) {
-    throw new Error("Horizon invalide (année visée entre 2026 et 2035).");
+  if (!Number.isInteger(horizon) || horizon < HORIZON_MIN || horizon > HORIZON_MAX) {
+    throw new Error("Horizon invalide (année visée entre 2026 et 2036).");
   }
 
   const jeu = prismaJeu();

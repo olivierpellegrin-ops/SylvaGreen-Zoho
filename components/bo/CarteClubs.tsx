@@ -8,13 +8,14 @@ import {
   DEPARTEMENTS,
   departementParCode,
 } from "@/lib/departements";
+import { borneHorizon, HORIZONS } from "@/lib/horizons";
 
 // Écran CLB-1 « Carte des clubs » (brique C2 du chantier « Clubs
 // investisseurs », spec v3.1 §7), domicilié dans le BO Zoho
 // (D-CLB0b) : carte de France par département
 // avec les marqueurs clubs (pastille), affaires (losange or) et
 // joueurs (points bleus), KPIs de pilotage, segments Mode
-// (simulation | actif) et Horizon (aujourd'hui fin 2026 | fin 2027).
+// (simulation | actif) et Horizon (années figées 2026 → 2036).
 //
 // LECTURE SEULE sur la carte elle-même (C3) : les affectations et le
 // pilotage se font dans les FICHES — le panneau latéral mène à la
@@ -74,9 +75,11 @@ export interface CarteAffectationItem {
   portee: PorteeValeur;
 }
 
-// Horizon « Aujourd'hui » : les clubs visés pour une année passée ou
-// en cours. 2026 = année de déploiement en cours (spec v3.1, déc. 2026).
-const HORIZON_ACTUEL = 2026;
+// Horizon du sélecteur : liste FIGÉE d'années 2026 → 2036 (lib/horizons.ts,
+// arbitrage d'Olivier du 23/12) — chaque année montre tous les clubs dont
+// l'année visée est inférieure ou égale, pour garder sur la carte la
+// progression historique du déploiement des clubs. Défaut : année en cours.
+const ANNEE_COURANTE = borneHorizon(new Date().getFullYear());
 
 const TYPE_LABELS: Record<string, string> = {
   CREDIT_BAIL: "Crédit-bail",
@@ -128,22 +131,17 @@ export default function CarteClubs({
   affectations: CarteAffectationItem[];
 }) {
   const [mode, setMode] = useState<JeuModeValeur>("SIMULATION");
-  const [horizon, setHorizon] = useState<"now" | "2027">("now");
+  const [horizon, setHorizon] = useState<number>(ANNEE_COURANTE);
   const [selected, setSelected] = useState<string | null>(null);
   const [voirClubs, setVoirClubs] = useState(true);
   const [voirAffaires, setVoirAffaires] = useState(true);
   const [voirJoueurs, setVoirJoueurs] = useState(true);
 
   // Clubs visibles à l'horizon choisi : les clubs ARCHIVÉS ne
-  // figurent jamais sur la carte ; « Aujourd'hui » ne montre que les
-  // clubs visés pour 2026 ou avant, « Fin 2027 » les ajoute tous.
+  // figurent jamais sur la carte ; l'année choisie (2026 → 2036)
+  // montre tous les clubs dont l'année visée est inférieure ou égale.
   const visibleClubs = useMemo(
-    () =>
-      clubs.filter(
-        (c) =>
-          c.statut !== "ARCHIVE" &&
-          (horizon === "2027" || c.horizonAnnee <= HORIZON_ACTUEL),
-      ),
+    () => clubs.filter((c) => c.statut !== "ARCHIVE" && c.horizonAnnee <= horizon),
     [clubs, horizon],
   );
 
@@ -293,21 +291,21 @@ export default function CarteClubs({
             </button>
           </div>
           <span className="clb-seg-label">Horizon</span>
-          <div className="clb-seg" role="group" aria-label="Horizon">
-            <button
-              type="button"
-              className={horizon === "now" ? "cur" : ""}
-              onClick={() => setHorizon("now")}
-            >
-              Aujourd&apos;hui (fin 2026)
-            </button>
-            <button
-              type="button"
-              className={horizon === "2027" ? "cur" : ""}
-              onClick={() => setHorizon("2027")}
-            >
-              Fin 2027
-            </button>
+          <div
+            className="clb-seg clb-seg-annees"
+            role="group"
+            aria-label="Horizon (année)"
+          >
+            {HORIZONS.map((annee) => (
+              <button
+                key={annee}
+                type="button"
+                className={horizon === annee ? "cur" : ""}
+                onClick={() => setHorizon(annee)}
+              >
+                {annee}
+              </button>
+            ))}
           </div>
           <div className="clb-layers" role="group" aria-label="Calques affichés">
             <button
@@ -342,7 +340,7 @@ export default function CarteClubs({
           <div className="clb-kpi">
             <b>{prospects}</b>
             <span>
-              clubs prospects{horizon === "2027" ? " (fin 2027)" : ""}
+              clubs prospects{horizon > ANNEE_COURANTE ? ` (${horizon})` : ""}
             </span>
           </div>
           <div className="clb-kpi">
@@ -433,7 +431,7 @@ export default function CarteClubs({
               <h4>Clubs ({clubsDuDept.length})</h4>
               {clubsDuDept.length === 0 ? (
                 <p className="clb-vide">
-                  Aucun club visible sur ce département à cet horizon.
+                  Aucun club visible sur ce département à l&apos;horizon {horizon}.
                 </p>
               ) : (
                 clubsDuDept.map((c) => (

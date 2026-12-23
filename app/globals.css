@@ -1545,3 +1545,10 @@ dialog::backdrop {
   font-size: 13px;
   margin-bottom: 14px;
 }
+
+/* Brique C7bis — Horizon figé 2026 → 2036 (23/12/2026) : 11 boutons
+   d'années dans le segment Horizon de la carte CLB-1, on les resserre. */
+.clb-seg.clb-seg-annees button {
+  padding: 6px 9px;
+  font-size: 0.72rem;
+}
