@@ -516,3 +516,23 @@ message « base du jeu non joignable », le reste du BO fonctionne.
   « clubs prospects » et panneau latéral affichent l'année choisie. AUCUNE
   migration Prisma, aucune dépendance, aucun changement de schéma
   (`horizonAnnee` déjà Int côté jeu) : `git pull` puis `npm run dev`.
+- **CORRECTIF CARTE « CLUBS À LA MER » FAIT (23/12, v0.19.1)** : diagnostic
+  géométrique (point-dans-polygone sur les 96 tracés SVG) : 24 ancres
+  `mx/my` de `lib/departements.ts` tombaient HORS de leur département —
+  dont 9 dans la mer (Gironde, Manche, Morbihan, Charente-Maritime, Var,
+  Alpes-Maritimes, Pyrénées-Orientales, Doubs, Bas-Rhin) : les pastilles
+  clubs des départements côtiers s'affichaient dans l'océan, et le tracé
+  de Paris flottait à 230 px de son emplacement (près de la frontière
+  luxembourgeoise, ancre orpheline). Correctif : 63 ancres recalculées
+  en « pôle d'inaccessibilité » (point le plus profond du polygone,
+  marge ≥ 8 px du bord pour absorber les décalages des marqueurs), Paris
+  réimplanté dans son trou réel entre 92/93/94/77/78 (tracé 49×26 px
+  remplacé par un tracé à l'échelle ~7×5 px) avec ancre dans le blob.
+  Vérification : 96/96 ancres dans leur département, 0 marqueur en mer
+  (1 club, 2 affaires, 3 joueurs testés), pastilles des micro-dépts
+  (75, 90, 92-94) dépassent inévitablement sur le voisin (taille <
+  décalage marqueur, design initial). AUCUNE migration, aucune
+  dépendance : `git pull` + `npm run dev`. Reste connu (design initial,
+  non corrigé) : l'empilement du 2e/3e club (11 px verticaux) peut
+  déborder du polygone sur les départements étroits (Calvados,
+  Finistère, Ardennes…).
